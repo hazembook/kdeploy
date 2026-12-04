@@ -1,0 +1,37 @@
+version: 1
+name: rhcsa-ch01
+description: RHCSA 9 Chapter 1 lab - server1 and server2 with a private 192.168.0.0/24 network
+network:
+  name: rhcsa-lab
+  mode: nat
+  subnet: 192.168.0.0/24
+  gateway: 192.168.0.1
+  dhcp: false
+nodes:
+  - name: server1
+    image: rocky9
+    cpus: 2
+    ram: 2048
+    disks:
+      - 20G
+    nics:
+      - network: default
+      - network: rhcsa-lab
+        mac: "52:54:00:16:01:13"
+        ip: 192.168.0.110/24
+  - name: server2
+    image: rocky9
+    cpus: 2
+    ram: 2048
+    disks:
+      - 20G
+      - 250M
+      - 250M
+      - 250M
+      - 250M
+      - 5G
+    nics:
+      - network: default
+      - network: rhcsa-lab
+        mac: "52:54:00:16:01:12"
+        ip: 192.168.0.120/24

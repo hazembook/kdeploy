@@ -7,13 +7,60 @@ import (
 	"strings"
 )
 
+// DiskSpec is one virt-install --disk argument.
+type DiskSpec struct {
+	Path   string
+	Format string // defaults to qcow2 for disks
+	Bus    string // defaults to virtio
+	Device string // defaults to disk; use cdrom for seed media
+}
+
+func (d DiskSpec) arg() string {
+	device := d.Device
+	if device == "" {
+		device = "disk"
+	}
+	parts := []string{"path=" + d.Path}
+	if device == "cdrom" {
+		return strings.Join(append(parts, "device=cdrom"), ",")
+	}
+	format := d.Format
+	if format == "" {
+		format = "qcow2"
+	}
+	bus := d.Bus
+	if bus == "" {
+		bus = "virtio"
+	}
+	return strings.Join(append(parts, "format="+format, "bus="+bus), ",")
+}
+
+// NICSpec is one virt-install --network argument.
+type NICSpec struct {
+	Network string
+	MAC     string
+	Model   string
+}
+
+func (n NICSpec) arg() string {
+	parts := []string{"network=" + n.Network}
+	if n.MAC != "" {
+		parts = append(parts, "mac="+n.MAC)
+	}
+	model := n.Model
+	if model == "" {
+		model = "virtio"
+	}
+	parts = append(parts, "model="+model)
+	return strings.Join(parts, ",")
+}
+
 type VMConfig struct {
 	Name      string
 	RAM       string
 	CPUs      string
-	DiskPath  string
-	ISOPath   string
-	Network   string
+	Disks     []DiskSpec
+	NICs      []NICSpec
 	OSVariant string
 }
 
@@ -23,15 +70,20 @@ func Deploy(cfg *VMConfig, useSudo bool) error {
 		"--name", cfg.Name,
 		"--memory", cfg.RAM,
 		"--vcpus", cfg.CPUs,
-		"--disk", fmt.Sprintf("path=%s,format=qcow2,bus=virtio", cfg.DiskPath),
-		"--disk", fmt.Sprintf("path=%s,device=cdrom", cfg.ISOPath),
+	}
+	for _, disk := range cfg.Disks {
+		args = append(args, "--disk", disk.arg())
+	}
+	for _, nic := range cfg.NICs {
+		args = append(args, "--network", nic.arg())
+	}
+	args = append(args,
 		"--os-variant", cfg.OSVariant,
 		"--graphics", "vnc,listen=127.0.0.1",
 		"--console", "pty,target_type=serial",
-		"--network", fmt.Sprintf("network=%s", cfg.Network),
 		"--import",
 		"--noautoconsole",
-	}
+	)
 
 	cmd := exec.Command("sudo", args...)
 	if !useSudo {

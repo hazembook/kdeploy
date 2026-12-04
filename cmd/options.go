@@ -22,6 +22,11 @@ type DeployFlagValues struct {
 	RAM         string
 	CPUs        string
 	Network     string
+	Networks    []string
+	ExtraDisks  []string
+	IP          string
+	Gateway     string
+	DNS         []string
 	ImagePath   string
 	StoragePath string
 }
@@ -36,6 +41,11 @@ type DeployOptions struct {
 	RAM         string
 	CPUs        string
 	Network     string
+	Networks    []string
+	ExtraDisks  []string
+	IP          string
+	Gateway     string
+	DNS         []string
 	Password    string
 	Packages    []string
 }
@@ -54,6 +64,7 @@ func DeployOptionsFromConfig(cfg *config.Config) DeployOptions {
 		RAM:         firstNonEmpty(cfg.DefaultRAM, builtinRAM),
 		CPUs:        firstNonEmpty(cfg.DefaultCPUs, builtinCPUs),
 		Network:     builtinNetwork,
+		Networks:    []string{builtinNetwork},
 		Password:    firstNonEmpty(cfg.DefaultPass, builtinPassword),
 	}
 }
@@ -73,9 +84,18 @@ func ResolveDeployOptions(args []string, cfg *config.Config, flags DeployFlagVal
 	opts.Size = firstNonEmpty(flags.Size, opts.Size)
 	opts.RAM = firstNonEmpty(flags.RAM, opts.RAM)
 	opts.CPUs = firstNonEmpty(flags.CPUs, opts.CPUs)
-	opts.Network = firstNonEmpty(flags.Network, opts.Network)
 	opts.ImagePath = firstNonEmpty(flags.ImagePath, opts.ImagePath)
 	opts.StoragePath = firstNonEmpty(flags.StoragePath, opts.StoragePath)
+	if len(flags.Networks) > 0 {
+		opts.Networks = append([]string(nil), flags.Networks...)
+	} else if strings.TrimSpace(flags.Network) != "" {
+		opts.Networks = []string{flags.Network}
+	}
+	opts.Network = opts.Networks[0]
+	opts.ExtraDisks = append([]string(nil), flags.ExtraDisks...)
+	opts.IP = strings.TrimSpace(flags.IP)
+	opts.Gateway = strings.TrimSpace(flags.Gateway)
+	opts.DNS = append([]string(nil), flags.DNS...)
 	if len(args) == 2 {
 		opts.Size = strings.TrimSpace(args[1])
 	}
@@ -86,6 +106,13 @@ func ResolveDeployOptions(args []string, cfg *config.Config, flags DeployFlagVal
 	opts.RAM = strings.TrimSpace(opts.RAM)
 	opts.CPUs = strings.TrimSpace(opts.CPUs)
 	opts.Network = strings.TrimSpace(opts.Network)
+	if len(opts.Networks) == 0 {
+		opts.Networks = []string{opts.Network}
+	}
+	for i := range opts.Networks {
+		opts.Networks[i] = strings.TrimSpace(opts.Networks[i])
+	}
+	opts.Network = opts.Networks[0]
 
 	if err := ValidateVMName(opts.Name); err != nil {
 		return DeployOptions{}, err
@@ -93,13 +120,23 @@ func ResolveDeployOptions(args []string, cfg *config.Config, flags DeployFlagVal
 	if err := ValidateDiskSize(opts.Size); err != nil {
 		return DeployOptions{}, err
 	}
+	for _, disk := range opts.ExtraDisks {
+		if err := ValidateDiskSize(strings.TrimSpace(disk)); err != nil {
+			return DeployOptions{}, fmt.Errorf("extra disk: %w", err)
+		}
+	}
 	if err := ValidateRAM(opts.RAM); err != nil {
 		return DeployOptions{}, err
 	}
 	if err := ValidateCPUs(opts.CPUs); err != nil {
 		return DeployOptions{}, err
 	}
-	if err := ValidateNetwork(opts.Network); err != nil {
+	for _, network := range opts.Networks {
+		if err := ValidateNetwork(network); err != nil {
+			return DeployOptions{}, err
+		}
+	}
+	if err := ValidateStaticNetwork(opts.IP, opts.Gateway, opts.DNS); err != nil {
 		return DeployOptions{}, err
 	}
 	if err := ValidatePackages(opts.Packages); err != nil {

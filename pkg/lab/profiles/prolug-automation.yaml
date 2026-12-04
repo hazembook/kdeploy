@@ -1,0 +1,54 @@
+version: 1
+name: prolug-automation
+description: ProLUG Automation Course - one control node and two target nodes on 192.168.56.0/24
+network:
+  name: prolug-auto
+  mode: nat
+  subnet: 192.168.56.0/24
+  gateway: 192.168.56.1
+  dhcp: false
+nodes:
+  - name: controlplane
+    image: rocky9
+    cpus: 2
+    ram: 4096
+    disks:
+      - 30G
+    nics:
+      - network: default
+      - network: prolug-auto
+        ip: 192.168.56.10/24
+    runcmd:
+      - "echo 192.168.56.10 controlplane >> /etc/hosts"
+      - "echo 192.168.56.11 node01 >> /etc/hosts"
+      - "echo 192.168.56.12 node02 >> /etc/hosts"
+
+  - name: node01
+    image: rocky9
+    cpus: 2
+    ram: 2048
+    disks:
+      - 20G
+    nics:
+      - network: default
+      - network: prolug-auto
+        ip: 192.168.56.11/24
+    runcmd:
+      - "echo 192.168.56.10 controlplane >> /etc/hosts"
+      - "echo 192.168.56.11 node01 >> /etc/hosts"
+      - "echo 192.168.56.12 node02 >> /etc/hosts"
+
+  - name: node02
+    image: rocky9
+    cpus: 2
+    ram: 2048
+    disks:
+      - 20G
+    nics:
+      - network: default
+      - network: prolug-auto
+        ip: 192.168.56.12/24
+    runcmd:
+      - "echo 192.168.56.10 controlplane >> /etc/hosts"
+      - "echo 192.168.56.11 node01 >> /etc/hosts"
+      - "echo 192.168.56.12 node02 >> /etc/hosts"

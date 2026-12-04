@@ -200,7 +200,11 @@ func promptResources(ctx context.Context, u *ui.UI, opts DeployOptions) (DeployO
 	ram := opts.RAM
 	cpus := opts.CPUs
 	size := opts.Size
-	network := opts.Network
+	networks := opts.Networks
+	if len(networks) == 0 {
+		networks = []string{opts.Network}
+	}
+	network := strings.Join(networks, " ")
 	password := opts.Password
 	packages := strings.Join(opts.Packages, " ")
 
@@ -222,10 +226,10 @@ func promptResources(ctx context.Context, u *ui.UI, opts DeployOptions) (DeployO
 		).Title("Resources"),
 		huh.NewGroup(
 			huh.NewInput().
-				Title("Network").
-				Description("Libvirt network name; add ,mac=AA:BB:CC:DD:EE:FF for a fixed MAC.").
+				Title("Networks").
+				Description("Space-separated libvirt networks; add ,mac=AA:BB:CC:DD:EE:FF for a fixed MAC.").
 				Value(&network).
-				Validate(ValidateNetwork),
+				Validate(validateNetworks),
 			huh.NewInput().
 				Title("Root password").
 				Description("Used for the root account in the cloud-init seed.").
@@ -248,7 +252,11 @@ func promptResources(ctx context.Context, u *ui.UI, opts DeployOptions) (DeployO
 	opts.RAM = strings.TrimSpace(ram)
 	opts.CPUs = strings.TrimSpace(cpus)
 	opts.Size = strings.TrimSpace(size)
-	opts.Network = strings.TrimSpace(network)
+	opts.Networks = strings.Fields(network)
+	if len(opts.Networks) == 0 {
+		opts.Networks = []string{builtinNetwork}
+	}
+	opts.Network = opts.Networks[0]
 	opts.Password = password
 	opts.Packages = parsePackages(packages)
 	return opts, nil
@@ -315,14 +323,21 @@ func renderReview(u *ui.UI, opts DeployOptions, image detect.ScannedImage, exist
 }
 
 func reviewRows(opts DeployOptions, image detect.ScannedImage) []string {
+	networks := opts.Networks
+	if len(networks) == 0 {
+		networks = []string{opts.Network}
+	}
 	rows := []string{
 		"Name", opts.Name,
 		"Image", image.Filename,
 		"OS", imageOSLabel(image.OS),
 		"Resources", fmt.Sprintf("%s MB RAM · %s vCPU · %s disk", opts.RAM, opts.CPUs, opts.Size),
-		"Network", opts.Network,
+		"Network", strings.Join(networks, " "),
 		"Storage", opts.StoragePath,
 		"SSH", fmt.Sprintf("%s, %s-root", opts.Name, opts.Name),
+	}
+	if len(opts.ExtraDisks) > 0 {
+		rows = append(rows, "Data disks", strings.Join(opts.ExtraDisks, " "))
 	}
 	if len(opts.Packages) > 0 {
 		rows = append(rows, "Packages", strings.Join(opts.Packages, " "))

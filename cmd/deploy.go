@@ -39,7 +39,11 @@ VM name is required. Optional disk size (default: 20G).`,
 			Size:        vmSize,
 			RAM:         vmRAM,
 			CPUs:        vmCPUs,
-			Network:     vmNetwork,
+			Networks:    vmNetworks,
+			ExtraDisks:  extraDisks,
+			IP:          staticIP,
+			Gateway:     staticGW,
+			DNS:         staticDNS,
 			ImagePath:   imagePath,
 			StoragePath: storagePath,
 		})
@@ -54,7 +58,7 @@ VM name is required. Optional disk size (default: 20G).`,
 			return fmt.Errorf("VM storage: %w", err)
 		}
 
-		keyPath, cmdSudo, err := deployPreflight(u, opts)
+		keyPath, cmdSudo, err := deployPreflight(u, opts, diskSpaceMinKB)
 		if err != nil {
 			return err
 		}
@@ -109,4 +113,8 @@ func ensureDir(path string) error {
 func init() {
 	rootCmd.AddCommand(deployCmd)
 	deployCmd.Flags().StringVarP(&vmSize, "size", "d", "", "Disk size (e.g. 20G, 50G; default: config or 20G)")
+	deployCmd.Flags().StringArrayVar(&extraDisks, "disk", nil, "Extra data disk size (repeatable, e.g. 5G)")
+	deployCmd.Flags().StringVar(&staticIP, "ip", "", "Static IPv4 CIDR for the primary NIC (e.g. 192.168.0.110/24)")
+	deployCmd.Flags().StringVar(&staticGW, "gateway", "", "Default gateway for a static primary NIC")
+	deployCmd.Flags().StringSliceVar(&staticDNS, "dns", nil, "DNS servers for a static primary NIC")
 }

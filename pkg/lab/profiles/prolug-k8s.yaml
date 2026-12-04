@@ -1,0 +1,37 @@
+version: 1
+name: prolug-k8s
+description: ProLUG Kubernetes lab - control plane and worker on 192.168.57.0/24
+network:
+  name: prolug-k8s
+  mode: nat
+  subnet: 192.168.57.0/24
+  gateway: 192.168.57.1
+  dhcp: false
+nodes:
+  - name: controlplane
+    image: rocky9
+    cpus: 2
+    ram: 4096
+    disks:
+      - 30G
+    nics:
+      - network: default
+      - network: prolug-k8s
+        ip: 192.168.57.10/24
+    runcmd:
+      - "echo 192.168.57.10 controlplane >> /etc/hosts"
+      - "echo 192.168.57.11 node01 >> /etc/hosts"
+
+  - name: node01
+    image: rocky9
+    cpus: 2
+    ram: 4096
+    disks:
+      - 30G
+    nics:
+      - network: default
+      - network: prolug-k8s
+        ip: 192.168.57.11/24
+    runcmd:
+      - "echo 192.168.57.10 controlplane >> /etc/hosts"
+      - "echo 192.168.57.11 node01 >> /etc/hosts"

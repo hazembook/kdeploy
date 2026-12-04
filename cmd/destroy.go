@@ -53,7 +53,7 @@ func removeVMResources(name, storagePath string) error {
 	if err != nil {
 		return fmt.Errorf("ssh config path: %w", err)
 	}
-	for _, path := range []string{disk, seed} {
+	for _, path := range append([]string{disk, seed}, dataDiskPaths(storagePath, name)...) {
 		if err := sudoRemove(path); err != nil {
 			return err
 		}

@@ -20,7 +20,11 @@ var (
 	vmRAM       string
 	vmCPUs      string
 	vmSize      string
-	vmNetwork   string
+	vmNetworks  []string
+	extraDisks  []string
+	staticIP    string
+	staticGW    string
+	staticDNS   []string
 	imagePath   string
 	storagePath string
 )
@@ -113,6 +117,8 @@ func configureCommandGroups() {
 			command.GroupID = "vm"
 		case "list", "info", "ip", "console", "edit":
 			command.GroupID = "inspect"
+		case "lab":
+			command.GroupID = "vm"
 		case "download":
 			command.GroupID = "images"
 		case "config", "check":
@@ -126,7 +132,7 @@ func init() {
 	rootCmd.PersistentFlags().BoolVarP(&skipConfirm, "yes", "y", false, "Skip confirmations and use non-interactive defaults")
 	rootCmd.PersistentFlags().StringVarP(&vmRAM, "ram", "r", "", "RAM in MB (default: config or 2048)")
 	rootCmd.PersistentFlags().StringVarP(&vmCPUs, "cpu", "c", "", "Number of vCPUs (default: config or 2)")
-	rootCmd.PersistentFlags().StringVarP(&vmNetwork, "network", "n", "", "Virtual network to use (default: default)")
+	rootCmd.PersistentFlags().StringArrayVarP(&vmNetworks, "network", "n", nil, "Virtual network (repeatable; name[,mac=AA:BB:CC:DD:EE:FF])")
 	rootCmd.PersistentFlags().StringVarP(&imagePath, "image-path", "i", "", "Override image library path")
 	rootCmd.PersistentFlags().StringVarP(&storagePath, "storage-path", "s", "", "Override VM storage path")
 }

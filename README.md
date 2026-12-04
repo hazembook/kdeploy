@@ -52,6 +52,8 @@ This is essentially how AWS, DigitalOcean, and other cloud providers create VMs 
 - **Scriptable output**: Final results on stdout, prompts/progress on stderr; plain output when piped
 - **Smart path handling**: User-owned or system-managed storage paths
 - **Image download**: Built-in catalog, custom URLs, and paused safe demos
+- **Lab profiles**: `kdeploy lab apply rhcsa-ch01` or ProLUG course environments
+- **Multi-NIC and data disks**: Repeatable `--network`/`--disk`, plus static cloud-init addressing
 - **Automatic OS detection**: Detects Rocky, Ubuntu, Debian, and Alpine from the filename
 - **SSH config management**: Automatic host aliases and config cleanup
 - **Fast IP discovery**: Uses DHCP leases (no qemu-guest-agent needed)
@@ -135,10 +137,49 @@ kdeploy deploy myvm 50G -r 4096 -c 4 -i /path/to/images -s /path/to/storage
 # Custom network with static MAC→IP mapping
 kdeploy deploy myvm -n "my-custom-network,mac=52:54:00:ab:cd:01"
 
+# Multiple NICs, extra data disks, and static addressing
+kdeploy deploy myvm 20G \
+  -n default -n "lab-net,mac=52:54:00:16:01:13" \
+  --disk 250M --disk 5G \
+  --ip 192.168.0.110/24 --gateway 192.168.0.1 --dns 1.1.1.1
+
 # Destroy a VM (clean up files + SSH config)
 kdeploy destroy myvm
 
 ```
+
+### Lab Environments
+
+`kdeploy lab` provisions a whole multi-VM lab from an embedded YAML profile.
+Profiles live in `pkg/lab/profiles/` and can be overridden by a file of the
+same name in `~/.config/kdeploy/labs/`.
+
+```bash
+kdeploy lab list                 # List profiles and whether they are applied
+kdeploy lab show rhcsa-ch01      # Show network, nodes, images, and disks
+kdeploy lab apply rhcsa-ch01     # Create the lab after a review prompt
+kdeploy lab apply rhcsa-ch01 -y  # Non-interactive
+kdeploy lab destroy rhcsa-ch01   # Remove VMs, disks, SSH aliases, and owned network
+```
+
+Built-in profiles:
+
+| Profile | Environment |
+|---|---|
+| `rhcsa-ch01` | RHCSA 9 Chapter 1 lab: `server1` (`192.168.0.110`) and `server2` (`192.168.0.120`) on a private `192.168.0.0/24` network, with server2's four 250 MB and one 5 GB data disks. |
+| `prolug-lac` | ProLUG Linux Administration Course box: one Rocky 9 VM with 2 vCPU, 4 GB RAM, and a 30 GB disk. |
+| `prolug-automation` | ProLUG Automation Course: `controlplane`, `node01`, and `node02` on `192.168.56.0/24`, with `/etc/hosts` entries for cross-node SSH. |
+| `prolug-k8s` | ProLUG Kubernetes lab: `controlplane` and `node01` on `192.168.57.0/24`. |
+
+Profiles use Rocky Linux 9 cloud images because they are RHEL-compatible and
+need no subscription. Each node also gets a `default` NAT NIC for internet
+access; static lab addresses are configured by cloud-init and matched by MAC.
+`lab destroy` only removes the lab network when `kdeploy` created it.
+
+The RHCSA and ProLUG profiles provision the environment, not the exercises:
+partitioning, hostname/IP changes, and package work remain manual practice.
+`lab apply --replace` recreates VMs that already exist, and
+`lab apply --keep-on-failure` keeps a partially created lab for debugging.
 
 ### VM Management (built-in virsh wrappers)
 
