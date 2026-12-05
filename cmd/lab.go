@@ -329,6 +329,7 @@ func executeLabApply(ctx context.Context, u *ui.UI, resolved lab.Resolved, passw
 			u.Success("Network %s reused", resolved.Network.Name)
 		}
 		if bridge, err := hypervisor.NetworkBridge(resolved.Network.Name, cmdSudo); err == nil {
+			u.Status("Configuring firewall for bridge %s", bridge)
 			if err := check.EnsureFirewallRule(bridge, cmdSudo); err != nil {
 				u.Warn("Firewall rule for bridge %s: %v", bridge, err)
 			}

@@ -224,10 +224,13 @@ Keep a partially created lab for debugging:
 kdeploy lab apply rhcsa-ch01 --keep-on-failure
 ```
 
-Destroy the lab:
+Destroy the lab. Capture the bridge first so the firewall cleanup can be
+checked afterwards:
 
 ```bash
+bridge=$(virsh net-dumpxml rhcsa-lab 2>/dev/null | sed -n "s/.*<bridge name='\([^']*\)'.*/\1/p")
 kdeploy lab destroy rhcsa-ch01
+sudo ufw status | grep -F "on $bridge" || echo "no lab firewall rule"
 ```
 
 Non-interactive:
@@ -248,8 +251,13 @@ virsh list --all
 virsh net-list --all
 ls ~/.ssh/kdeploy.d/
 ls ~/.local/state/kdeploy/labs/
-sudo ufw status | grep -E 'virbr-(rhcsa|prolug)' || echo "no lab firewall rules"
 ```
+
+libvirt assigns the bridge name; `rhcsa-lab` may be `virbr1`, not
+`virbr-rhcsa`. The `virbr-rhcsa` bridge belongs to the host's separate
+`rhcsa-net` (`172.16.1.0/24`) and is not touched by the lab. Apply and destroy
+both print the bridge they configure or remove
+(`Configuring firewall for bridge virbr1`).
 
 ---
 
@@ -296,7 +304,7 @@ KEEP_DRILL=1 make lab-drill
 | SSH wait times out | cloud-init still booting, or wrong MAC/IP | `kdeploy console server1`; check `cloud-init status --long` |
 | static IP missing | MAC mismatch or cloud-init failure | `ssh server1 'cloud-init status --long; journalctl -u cloud-init'`; confirm the MAC in the profile matches `virsh dumpxml` |
 | destroy leaves disks | state missing or a file is root-owned | keep the state; remove leftovers with `virsh undefine <name> --remove-all-storage` and `ls -l` the storage path |
-| `ufw status` still shows `virbr-…` after destroy | destroy ran with a build older than the firewall-cleanup fix | `sudo ufw route delete allow in on <bridge>`; newer builds remove it automatically |
+| `ufw status` still shows a lab bridge after destroy | the bridge is libvirt-assigned (often `virbrN`), so `virbr-rhcsa` may belong to the separate `rhcsa-net`, or destroy ran with an older build | resolve it with `virsh net-dumpxml <network>`; delete with `sudo ufw route delete allow in on <bridge>` |
 | `make check` fails | formatting, vet, or a test | `make format`, then `make check` |
 
 Useful logs inside a node:
@@ -319,6 +327,7 @@ ip -br addr
 | base images | config `IMAGE_PATH` (`~/VM/cloud_images` by default) |
 | VM disks | config `STORAGE_PATH` (code default `/var/lib/libvirt/images`; user-owned `~/VM/disks` is also common) |
 | libvirt network | `virsh net-dumpxml <name>` |
+| lab bridge | `virsh net-dumpxml <name>` (libvirt-assigned, often `virbrN`) |
 
 The state file is what makes `lab destroy` work without the profile. Do not
 edit it by hand; if it is lost, remove the VMs and disks manually.
