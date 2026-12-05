@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/hazembook/kdeploy/pkg/storage"
@@ -156,22 +157,36 @@ func EnsureDefaultNetwork(useSudo bool) error {
 	return nil
 }
 
+// ufwStatus returns the ufw status report when ufw is installed and enabled.
+// ufw is a host-wide firewall, so it always runs through sudo even when
+// libvirt does not. `ufw route show` does not exist in ufw 0.36; the route
+// rules are included in `ufw status`.
+func ufwStatus() (string, bool) {
+	if _, err := exec.LookPath("ufw"); err != nil {
+		return "", false
+	}
+	out, err := exec.Command("sudo", "ufw", "status").Output()
+	if err != nil || !strings.Contains(string(out), "Status: active") {
+		return "", false
+	}
+	return string(out), true
+}
+
+// ufwBridgeRule reports whether the status report mentions this bridge as a
+// whole token, so virbr-a does not match virbr-a-lab.
+func ufwBridgeRule(status, bridge string) bool {
+	pattern := `\bon\s+` + regexp.QuoteMeta(bridge) + `(?:\s|$)`
+	return regexp.MustCompile(pattern).MatchString(status)
+}
+
+// EnsureFirewallRule allows inbound traffic on a libvirt bridge when ufw is
+// active. It is idempotent and a no-op when ufw is absent or inactive.
 func EnsureFirewallRule(bridge string, useSudo bool) error {
 	if bridge == "" {
 		return nil
 	}
-
-	if _, err := exec.LookPath("ufw"); err != nil {
-		return nil
-	}
-
-	out, err := exec.Command("sudo", "ufw", "status").Output()
-	if err != nil || !strings.Contains(string(out), "Status: active") {
-		return nil
-	}
-
-	rulesOut, _ := exec.Command("sudo", "ufw", "route", "show").Output()
-	if strings.Contains(string(rulesOut), bridge) {
+	status, active := ufwStatus()
+	if !active || ufwBridgeRule(status, bridge) {
 		return nil
 	}
 
@@ -179,6 +194,25 @@ func EnsureFirewallRule(bridge string, useSudo bool) error {
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	return cmd.Run()
+}
+
+// RemoveFirewallRule removes the bridge rule added by EnsureFirewallRule. The
+// bool reports whether a rule was actually removed. It is idempotent and a
+// no-op when ufw is absent, inactive, or has no rule for the bridge.
+func RemoveFirewallRule(bridge string, useSudo bool) (bool, error) {
+	if bridge == "" {
+		return false, nil
+	}
+	status, active := ufwStatus()
+	if !active || !ufwBridgeRule(status, bridge) {
+		return false, nil
+	}
+
+	out, err := exec.Command("sudo", "ufw", "route", "delete", "allow", "in", "on", bridge).CombinedOutput()
+	if err != nil {
+		return false, fmt.Errorf("ufw route delete on %s: %w: %s", bridge, err, strings.TrimSpace(string(out)))
+	}
+	return true, nil
 }
 
 var requiredTools = []struct {

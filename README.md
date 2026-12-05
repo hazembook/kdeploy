@@ -159,7 +159,7 @@ kdeploy lab list                 # List profiles and whether they are applied
 kdeploy lab show rhcsa-ch01      # Show network, nodes, images, and disks
 kdeploy lab apply rhcsa-ch01     # Create the lab after a review prompt
 kdeploy lab apply rhcsa-ch01 -y  # Non-interactive
-kdeploy lab destroy rhcsa-ch01   # Remove VMs, disks, SSH aliases, and owned network
+kdeploy lab destroy rhcsa-ch01   # Remove VMs, disks, SSH aliases, UFW rule, and owned network
 ```
 
 Built-in profiles:

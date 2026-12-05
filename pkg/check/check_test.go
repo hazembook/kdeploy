@@ -2,6 +2,7 @@ package check
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -112,4 +113,83 @@ func TestAll(t *testing.T) {
 func TestLibvirt(t *testing.T) {
 	r := Libvirt()
 	t.Logf("Libvirt: passed=%v err=%q", r.Passed, r.Error)
+}
+
+func TestUFWBridgeRule(t *testing.T) {
+	rules := "Anywhere on virbr-test ALLOW FWD Anywhere on virbr-test\n"
+	if !ufwBridgeRule(rules, "virbr-test") {
+		t.Fatal("expected the bridge rule to match")
+	}
+	related := "Anywhere on virbr-test-lab ALLOW FWD Anywhere on virbr-test-lab\n"
+	if ufwBridgeRule(related, "virbr-test") {
+		t.Fatal("virbr-test must not match virbr-test-lab")
+	}
+	if ufwBridgeRule("", "virbr-test") {
+		t.Fatal("empty rules must not match")
+	}
+}
+
+func TestRemoveFirewallRule(t *testing.T) {
+	dir := t.TempDir()
+	rules := filepath.Join(dir, "ufw-rules")
+	writeFake := func(name, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatalf("write fake %s: %v", name, err)
+		}
+	}
+	writeFake("sudo", `#!/bin/sh
+if [ "${1:-}" = "ufw" ]; then
+  shift
+  exec ufw "$@"
+fi
+echo "unexpected sudo: $*" >&2
+exit 99
+`)
+	writeFake("ufw", `#!/bin/sh
+case "$*" in
+  status)
+    echo "Status: active"
+    if [ -f "$UFW_RULES" ]; then cat "$UFW_RULES"; fi
+    ;;
+  "route delete allow in on $UFW_BRIDGE") rm -f "$UFW_RULES" ;;
+  *) echo "unexpected ufw: $*" >&2; exit 1 ;;
+esac
+`)
+	t.Setenv("PATH", dir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("UFW_RULES", rules)
+	t.Setenv("UFW_BRIDGE", "virbr-test")
+
+	if err := os.WriteFile(rules, []byte("Anywhere on virbr-test ALLOW FWD Anywhere on virbr-test\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	removed, err := RemoveFirewallRule("virbr-test", false)
+	if err != nil {
+		t.Fatalf("RemoveFirewallRule: %v", err)
+	}
+	if !removed {
+		t.Fatal("expected the rule to be removed")
+	}
+	if _, err := os.Stat(rules); !os.IsNotExist(err) {
+		t.Fatalf("rules file still exists: %v", err)
+	}
+
+	removed, err = RemoveFirewallRule("virbr-test", false)
+	if err != nil {
+		t.Fatalf("second RemoveFirewallRule: %v", err)
+	}
+	if removed {
+		t.Fatal("expected a no-op when the rule is already gone")
+	}
+
+	if err := os.WriteFile(rules, []byte("Anywhere on virbr-test-lab ALLOW FWD Anywhere on virbr-test-lab\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	removed, err = RemoveFirewallRule("virbr-test", false)
+	if err != nil {
+		t.Fatalf("related-bridge RemoveFirewallRule: %v", err)
+	}
+	if removed {
+		t.Fatal("a related bridge name must not be removed")
+	}
 }

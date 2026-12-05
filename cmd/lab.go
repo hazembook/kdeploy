@@ -218,7 +218,7 @@ var labDestroyCmd = &cobra.Command{
 		}
 		if state.NetworkCreated && state.Network != "" {
 			u.Status("Removing network %s", state.Network)
-			if err := hypervisor.UndefineNetwork(state.Network, cmdSudo); err != nil {
+			if err := removeLabNetwork(u, state.Network, cmdSudo); err != nil {
 				return fmt.Errorf("remove network: %w", err)
 			}
 		}
@@ -349,7 +349,7 @@ func executeLabApply(ctx context.Context, u *ui.UI, resolved lab.Resolved, passw
 			_ = destroyLabNode(node, resolved.StoragePath, cmdSudo)
 		}
 		if state.NetworkCreated && state.Network != "" {
-			_ = hypervisor.UndefineNetwork(state.Network, cmdSudo)
+			_ = removeLabNetwork(u, state.Network, cmdSudo)
 		}
 		_ = lab.DeleteState(state.Name)
 	}()
@@ -448,7 +448,7 @@ func executeLabApply(ctx context.Context, u *ui.UI, resolved lab.Resolved, passw
 				return fmt.Errorf("%s ip discovery: %w", node.Name, err)
 			}
 		}
-		exec.Command("ssh-keygen", "-R", ip).Run()
+		_ = exec.Command("ssh-keygen", "-R", ip).Run()
 		if err := u.Spin(ctx, "SSH ready", func(context.Context) error {
 			return ssh.WaitForSSH(ip, 120*time.Second)
 		}); err != nil {
@@ -494,6 +494,22 @@ func labDiskSpaceKB(resolved lab.Resolved) uint64 {
 		return diskSpaceMinKB
 	}
 	return total
+}
+
+// removeLabNetwork removes the ufw route rule for a lab network before
+// undefining it, so destroying a lab does not leave a rule pointing at a
+// bridge that no longer exists. Firewall cleanup is best-effort: the network
+// still has to be removed when ufw is unavailable or the rule is already gone.
+func removeLabNetwork(u *ui.UI, name string, cmdSudo bool) error {
+	if bridge, err := hypervisor.NetworkBridge(name, cmdSudo); err == nil && bridge != "" {
+		removed, err := check.RemoveFirewallRule(bridge, cmdSudo)
+		if err != nil {
+			u.Warn("Firewall rule for bridge %s: %v", bridge, err)
+		} else if removed {
+			u.Status("Removed firewall rule for bridge %s", bridge)
+		}
+	}
+	return hypervisor.UndefineNetwork(name, cmdSudo)
 }
 
 func destroyLabNode(node lab.StateNode, storagePath string, cmdSudo bool) error {

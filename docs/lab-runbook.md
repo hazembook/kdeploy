@@ -236,9 +236,10 @@ Non-interactive:
 kdeploy lab destroy rhcsa-ch01 --yes
 ```
 
-Destroy removes the VMs, overlays, seed ISOs, data disks, SSH aliases, and the
-state file. It removes the libvirt network only if `kdeploy` created it. It
-does **not** delete the base cloud image.
+Destroy removes the VMs, overlays, seed ISOs, data disks, SSH aliases, the
+state file, and — when `kdeploy` created the network — its UFW route rule and
+the libvirt network. It does **not** delete the base cloud image or touch a
+network it did not create.
 
 Verify:
 
@@ -247,6 +248,7 @@ virsh list --all
 virsh net-list --all
 ls ~/.ssh/kdeploy.d/
 ls ~/.local/state/kdeploy/labs/
+sudo ufw status | grep -E 'virbr-(rhcsa|prolug)' || echo "no lab firewall rules"
 ```
 
 ---
@@ -258,9 +260,11 @@ make lab-drill
 ```
 
 The drill uses a disposable HOME, fake `virsh`/`virt-install`/`qemu-img`/
-`cloud-localds`, and `127.0.0.1` as the lab IP. It asserts that apply creates
-the state, overlay, seed ISO, and SSH alias, and that destroy removes all of
-them. It never calls `sudo` and never creates a real VM or network.
+`cloud-localds`/`sudo`/`ufw`, and `127.0.0.1` as the lab IP. It asserts that
+apply creates the state, overlay, seed ISO, SSH alias, lab network, and UFW
+route rule, and that destroy removes all of them. The fake `sudo` only permits
+`ufw`, so any other privileged path fails the drill; it never creates a real
+VM, network, or firewall rule.
 
 Requirements: `bin/kdeploy` built, and a local listener on `127.0.0.1:22`
 (the drill uses the host's sshd for the SSH wait). The drill checks for 1 GB
@@ -292,6 +296,7 @@ KEEP_DRILL=1 make lab-drill
 | SSH wait times out | cloud-init still booting, or wrong MAC/IP | `kdeploy console server1`; check `cloud-init status --long` |
 | static IP missing | MAC mismatch or cloud-init failure | `ssh server1 'cloud-init status --long; journalctl -u cloud-init'`; confirm the MAC in the profile matches `virsh dumpxml` |
 | destroy leaves disks | state missing or a file is root-owned | keep the state; remove leftovers with `virsh undefine <name> --remove-all-storage` and `ls -l` the storage path |
+| `ufw status` still shows `virbr-…` after destroy | destroy ran with a build older than the firewall-cleanup fix | `sudo ufw route delete allow in on <bridge>`; newer builds remove it automatically |
 | `make check` fails | formatting, vet, or a test | `make format`, then `make check` |
 
 Useful logs inside a node:
@@ -312,8 +317,13 @@ ip -br addr
 | lab state | `~/.local/state/kdeploy/labs/<profile>.json` or `$XDG_STATE_HOME/kdeploy/labs/` |
 | SSH aliases | `~/.ssh/kdeploy.d/<node>.conf` |
 | base images | config `IMAGE_PATH` (`~/VM/cloud_images` by default) |
-| VM disks | config `STORAGE_PATH` (`~/VM/disks` by default) |
+| VM disks | config `STORAGE_PATH` (code default `/var/lib/libvirt/images`; user-owned `~/VM/disks` is also common) |
 | libvirt network | `virsh net-dumpxml <name>` |
 
 The state file is what makes `lab destroy` work without the profile. Do not
 edit it by hand; if it is lost, remove the VMs and disks manually.
+
+When `STORAGE_PATH` is a system path such as `/var/lib/libvirt/images`, the
+disks are owned by `libvirt-qemu`/`root`; `kdeploy` uses sudo for those file
+operations automatically. On a user-owned path such as `~/VM/disks`, it does
+not.

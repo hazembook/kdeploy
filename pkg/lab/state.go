@@ -66,9 +66,9 @@ func SaveState(state *State) error {
 		return fmt.Errorf("create state temp: %w", err)
 	}
 	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
+	defer func() { _ = os.Remove(tmpName) }()
 	if _, err := tmp.Write(append(data, '\n')); err != nil {
-		tmp.Close()
+		_ = tmp.Close()
 		return fmt.Errorf("write state: %w", err)
 	}
 	if err := tmp.Close(); err != nil {
