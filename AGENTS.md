@@ -34,19 +34,25 @@ br create "Title" -p 1 --deps discovered-from:br-abc --json
 **Claim and update:**
 ```bash
 ACTOR="${BR_ACTOR:-assistant}"
-br update <id> --status in_progress --actor "$ACTOR" --json
+br update <id> --claim --actor "$ACTOR" --json
 ```
+`--claim` sets the assignee and status in one step. It is tracker state, not a
+commit — never make a `chore(br): claim` commit.
 
-**Sync before git commit:**
+**Export before commit:**
 ```bash
 br sync --flush-only
 git add .beads/
-git commit -m "chore(br): <summary>"
+git commit -m "..."
 ```
+`br` never runs git. Export first so the JSONL matches the database, then commit
+`.beads/` with the change it describes. After a pull that changes `.beads/`, run
+`br sync --import-only` before working.
 
 **Complete work:**
 ```bash
 br close <id> --reason "Substantive summary of what was done" --actor "$ACTOR" --json
+br sync --flush-only
 ```
 
 ### Issue Types
@@ -68,7 +74,7 @@ br close <id> --reason "Substantive summary of what was done" --actor "$ACTOR" -
 
 1. **Check ready work**: `br ready --json` shows unblocked issues
 2. **Create the feature branch from `main`**: `git switch main && git switch -c feat/<short-description>` before any state changes
-3. **Claim on the branch and commit beads**: `br update <id> --status in_progress --actor "$ACTOR" --json && git add .beads/ && git commit -m "chore(br): claim <id>"`
+3. **Claim on the branch**: `br update <id> --claim --actor "$ACTOR" --json`. The claim is local tracker state; do not commit `.beads/` for it.
 4. **Investigate using MCP tools before writing code:**
    - `mcp__semble__search` — search the codebase by intent/concept
    - `git log --follow <affected-files>` — check for prior changes
@@ -77,13 +83,19 @@ br close <id> --reason "Substantive summary of what was done" --actor "$ACTOR" -
 7. **Present a thorough handoff report** (see Reports section) and **stop and wait for explicit human confirmation** — the agent never assumes approval from a "thanks" or "looks good" alone
 8. **After explicit confirmation, run the publish steps** (see Session Completion)
 
+**Commit model:** the tracker export travels with the work, not beside it.
+Claims are local state. Ship the implementation in reviewable commits, then make
+exactly one `chore(br)` commit at close that carries `br sync --flush-only`
+output. This follows beads_rust's "export, then commit everything" session
+protocol; the one deviation is that the close happens after human approval.
+
 Rationale: single-owner project. The agent works on isolated, reproducible steps; the human reviews the diff and explicitly signs off. The "go ahead" is the gate.
 
 ### Human-in-the-Loop Split
 
 - **Agent** owns: check br, branch, claim, investigate, present investigation report, implement, test, quality gates, present handoff report
 - **Human** owns: review investigation report (approve approach), review diff + handoff (approve publish), **all pushes and tags**
-- **After confirmation, agent** owns: `br close`, commit JSONL export, `--no-ff` merge to `main`, clean up branch — then **stops**. The human pushes.
+- **After confirmation, agent** owns: `br close`, `br sync --flush-only`, one `chore(br)` commit for the JSONL export, `--no-ff` merge to `main`, clean up branch — then **stops**. The human pushes.
 
 **Pausing a task (work not finished):**
 ```bash
@@ -102,7 +114,7 @@ git rebase main
 - Link discovered work with `discovered-from` dependencies
 - Check `br ready` before asking "what should I work on?"
 - Branch per task — create a feature branch for each change
-- Commit between tasks — close and commit before claiming the next one
+- One issue = one branch; claim locally, then close and export `.beads/` in one bookkeeping commit before claiming the next issue
 - Keep each commit reviewable (aim for < ~400 lines); split a feature by its br subtasks
 - Do NOT create markdown TODO lists
 - Do NOT use external issue trackers
@@ -150,12 +162,15 @@ Presented after quality gates pass, before publishing. Wait for explicit confirm
 
 ### Agent publish (only after explicit confirmation)
 
-7. **Close the task on the feature branch**, then commit the JSONL export:
+7. **Close the task on the feature branch**, then export and commit the JSONL:
    ```bash
    br close <id> --reason "<resolution summary>" --actor "$ACTOR" --json
+   br sync --flush-only
    git add .beads/ && git commit -m "chore(br): close <id> — <summary>"
    ```
-   The `--reason` must be a substantive summary, not git bookkeeping.
+   The `--reason` must be a substantive summary, not git bookkeeping. This is
+   the only tracker commit for the task: claims are not committed separately,
+   and the export is never split from the close it records.
 
 8. **Merge `main` locally with `--no-ff` (no push):**
    ```bash
