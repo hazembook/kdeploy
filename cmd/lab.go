@@ -546,6 +546,8 @@ func destroyLabNode(node lab.StateNode, storagePath string, cmdSudo bool) error 
 func init() {
 	rootCmd.AddCommand(labCmd)
 	labCmd.AddCommand(labListCmd, labShowCmd, labApplyCmd, labDestroyCmd)
+	addImagePathFlag(labApplyCmd)
+	addStoragePathFlag(labApplyCmd)
 	labApplyCmd.Flags().BoolVar(&labReplace, "replace", false, "Replace VMs that already exist")
 	labApplyCmd.Flags().BoolVar(&labKeepOnFailure, "keep-on-failure", false, "Keep partially created resources after a failure")
 }

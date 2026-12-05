@@ -134,7 +134,7 @@ Safety properties:
 - An existing VM is never destroyed at review time.
 - Cancel at review leaves all existing resources untouched.
 - The password is masked in `config show` and in review output.
-- The disk size positional argument still overrides `--size` and config.
+- The disk size positional argument overrides the config default.
 - `--yes` uses the first image and form defaults; if no image exists, it fails
   with a clear message instead of downloading blindly.
 

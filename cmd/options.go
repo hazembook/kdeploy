@@ -18,10 +18,8 @@ const (
 // DeployFlagValues contains the deploy-relevant persistent flags. Empty values
 // mean the flag was not supplied; config and built-in defaults fill the gap.
 type DeployFlagValues struct {
-	Size        string
 	RAM         string
 	CPUs        string
-	Network     string
 	Networks    []string
 	ExtraDisks  []string
 	IP          string
@@ -81,15 +79,12 @@ func ResolveDeployOptions(args []string, cfg *config.Config, flags DeployFlagVal
 
 	opts := DeployOptionsFromConfig(cfg)
 	opts.Name = strings.TrimSpace(args[0])
-	opts.Size = firstNonEmpty(flags.Size, opts.Size)
 	opts.RAM = firstNonEmpty(flags.RAM, opts.RAM)
 	opts.CPUs = firstNonEmpty(flags.CPUs, opts.CPUs)
 	opts.ImagePath = firstNonEmpty(flags.ImagePath, opts.ImagePath)
 	opts.StoragePath = firstNonEmpty(flags.StoragePath, opts.StoragePath)
 	if len(flags.Networks) > 0 {
 		opts.Networks = append([]string(nil), flags.Networks...)
-	} else if strings.TrimSpace(flags.Network) != "" {
-		opts.Networks = []string{flags.Network}
 	}
 	opts.Network = opts.Networks[0]
 	opts.ExtraDisks = append([]string(nil), flags.ExtraDisks...)

@@ -85,7 +85,7 @@ phase-by-phase rollout; this file records the choices that should survive it.
 | D37 | `--json` and `--quiet` | Requires an output contract for every command |
 | D38 | Native Go downloader with a styled progress bar | Separate downloader investigation already exists |
 | D39 | `create` alias | Redundant with `deploy` |
-| D40 | `completion` and `man` commands | Disabled intentionally to preserve the command set |
+| D40 | `man` command | Still disabled; `completion` is now enabled and grouped under Configuration |
 | D41 | Usage-error exit code `2` | Needs a typed usage-error path and a deliberate compatibility change |
 
 ## Lab profiles
@@ -97,6 +97,13 @@ phase-by-phase rollout; this file records the choices that should survive it.
 | D48 | `rhcsa-ch01` defaults to the book's `192.168.0.0/24` on a `kdeploy`-owned `rhcsa-lab` network; the host's existing `rhcsa-net` (`172.16.1.0/24`) is not assumed | The book's addresses match the lab; the host network is a local accident. A user who wants the existing network overrides the profile, and `lab destroy` removes only networks `kdeploy` created. |
 | D49 | `lab apply` is state-driven; `lab destroy` removes VMs, overlays, seed ISOs, data disks, SSH aliases, state, and — for a network it created — the UFW route rule and the network. `--keep-on-failure` preserves a partial lab | A lab is a set of resources, not just VMs; leaving disks, aliases, or a firewall rule for a deleted bridge behind breaks the next apply or leaks host state. State is the source of truth so destroy works without the profile. |
 | D50 | Adopt the playbooks subset: `make spec/map/size/cov/review`, a non-writing `lint`, `docs/lab-runbook.md`, and `make lab-drill`; skip the ownership matrix, bootstrap, and full kit include | A single-owner alpha CLI gets the review and test-inventory value without matrix bookkeeping or a second build system. The drill is the lab analogue of a restore drill: a lab you have not destroyed and re-applied is not reproducible. |
+
+## CLI surface
+
+| ID | Decision | Reason |
+|---|---|---|
+| D51 | Only `--config` and `--yes` are persistent; `--ram`/`--cpu`/`--network` are local to `deploy`, `--image-path` to `deploy`/`download`/`lab apply`, and `--storage-path` to `deploy`/`destroy`/`lab apply`. `--reconfig` and `--show-config` are root-local | Inherited flags otherwise appear in help and completion on commands that ignore them; root-only shortcuts should fail loudly on a subcommand instead of silently doing nothing. |
+| D52 | Disk size is the documented positional `<vm_name> [disk_size]`; the duplicate `-d/--size` flag is removed | Matches the legacy bash interface and the README, and leaves `--disk` as the one flag for extra data disks instead of two ways to set the primary disk. |
 
 ## References
 

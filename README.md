@@ -122,6 +122,11 @@ version.
 
 ## Commands
 
+Only `--config` and `--yes` are global. Resource and path overrides
+(`--ram`, `--cpu`, `--network`, `--image-path`, `--storage-path`) are accepted
+by the commands that use them, so each command's `--help` and completion list
+only relevant flags.
+
 ### VM Lifecycle
 
 ```bash

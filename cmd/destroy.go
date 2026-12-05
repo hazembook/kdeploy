@@ -154,4 +154,5 @@ var destroyCmd = &cobra.Command{
 
 func init() {
 	rootCmd.AddCommand(destroyCmd)
+	addStoragePathFlag(destroyCmd)
 }

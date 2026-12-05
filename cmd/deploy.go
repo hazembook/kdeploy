@@ -36,7 +36,6 @@ VM name is required. Optional disk size (default: 20G).`,
 		}
 
 		opts, err := ResolveDeployOptions(args, cfg, DeployFlagValues{
-			Size:        vmSize,
 			RAM:         vmRAM,
 			CPUs:        vmCPUs,
 			Networks:    vmNetworks,
@@ -112,7 +111,9 @@ func ensureDir(path string) error {
 
 func init() {
 	rootCmd.AddCommand(deployCmd)
-	deployCmd.Flags().StringVarP(&vmSize, "size", "d", "", "Disk size (e.g. 20G, 50G; default: config or 20G)")
+	addResourceFlags(deployCmd)
+	addImagePathFlag(deployCmd)
+	addStoragePathFlag(deployCmd)
 	deployCmd.Flags().StringArrayVar(&extraDisks, "disk", nil, "Extra data disk size (repeatable, e.g. 5G)")
 	deployCmd.Flags().StringVar(&staticIP, "ip", "", "Static IPv4 CIDR for the primary NIC (e.g. 192.168.0.110/24)")
 	deployCmd.Flags().StringVar(&staticGW, "gateway", "", "Default gateway for a static primary NIC")
