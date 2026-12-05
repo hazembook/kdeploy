@@ -1,0 +1,12 @@
+version: 1
+name: prolug-lac
+description: ProLUG Linux Administration Course lab box (Rocky 9.4+ or compatible)
+nodes:
+  - name: prolug-lac
+    image: rocky9
+    cpus: 2
+    ram: 4096
+    disks:
+      - 30G
+    nics:
+      - network: default

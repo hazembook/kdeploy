@@ -69,10 +69,9 @@ func TestResolveDeployOptionsFlagsAndPositionalWin(t *testing.T) {
 		DefaultPass: "secret",
 	}
 	opts, err := ResolveDeployOptions([]string{"demo", "50G"}, cfg, DeployFlagValues{
-		Size:        "30G",
 		RAM:         "8192",
 		CPUs:        "8",
-		Network:     "br0",
+		Networks:    []string{"br0"},
 		ImagePath:   "/flag/images",
 		StoragePath: "/flag/storage",
 	})
@@ -90,14 +89,14 @@ func TestResolveDeployOptionsFlagsAndPositionalWin(t *testing.T) {
 	}
 }
 
-func TestResolveDeployOptionsSizeFlagBeatsConfigWithoutPositional(t *testing.T) {
+func TestResolveDeployOptionsUsesConfigSizeWithoutPositional(t *testing.T) {
 	cfg := &config.Config{DefaultSize: "40G", DefaultRAM: builtinRAM, DefaultCPUs: builtinCPUs}
-	opts, err := ResolveDeployOptions([]string{"demo"}, cfg, DeployFlagValues{Size: "30G"})
+	opts, err := ResolveDeployOptions([]string{"demo"}, cfg, DeployFlagValues{})
 	if err != nil {
 		t.Fatalf("ResolveDeployOptions: %v", err)
 	}
-	if opts.Size != "30G" {
-		t.Errorf("Size = %q, want 30G", opts.Size)
+	if opts.Size != "40G" {
+		t.Errorf("Size = %q, want 40G", opts.Size)
 	}
 }
 
@@ -117,6 +116,28 @@ func TestResolveDeployOptionsExpandsTilde(t *testing.T) {
 	}
 }
 
+func TestResolveDeployOptionsMultiNetworkAndDisks(t *testing.T) {
+	opts, err := ResolveDeployOptions([]string{"demo"}, nil, DeployFlagValues{
+		Networks:   []string{"default", "lab,mac=52:54:00:16:01:13"},
+		ExtraDisks: []string{"250M", "5G"},
+		IP:         "192.168.0.110/24",
+		Gateway:    "192.168.0.1",
+		DNS:        []string{"1.1.1.1"},
+	})
+	if err != nil {
+		t.Fatalf("ResolveDeployOptions: %v", err)
+	}
+	if len(opts.Networks) != 2 || opts.Network != "default" {
+		t.Errorf("Networks = %v, Network = %q", opts.Networks, opts.Network)
+	}
+	if len(opts.ExtraDisks) != 2 || opts.ExtraDisks[1] != "5G" {
+		t.Errorf("ExtraDisks = %v", opts.ExtraDisks)
+	}
+	if opts.IP != "192.168.0.110/24" || opts.Gateway != "192.168.0.1" || len(opts.DNS) != 1 {
+		t.Errorf("static network = %q %q %v", opts.IP, opts.Gateway, opts.DNS)
+	}
+}
+
 func TestResolveDeployOptionsRejectsBadInput(t *testing.T) {
 	tests := []struct {
 		name string
@@ -130,7 +151,10 @@ func TestResolveDeployOptionsRejectsBadInput(t *testing.T) {
 		{"bad size", []string{"demo", "20"}, nil, DeployFlagValues{}},
 		{"bad ram", []string{"demo"}, nil, DeployFlagValues{RAM: "0"}},
 		{"bad cpus", []string{"demo"}, nil, DeployFlagValues{CPUs: "x"}},
-		{"bad network", []string{"demo"}, nil, DeployFlagValues{Network: "bad network"}},
+		{"bad network", []string{"demo"}, nil, DeployFlagValues{Networks: []string{"bad network"}}},
+		{"bad extra disk", []string{"demo"}, nil, DeployFlagValues{ExtraDisks: []string{"20"}}},
+		{"gateway without ip", []string{"demo"}, nil, DeployFlagValues{Gateway: "192.168.0.1"}},
+		{"bad static ip", []string{"demo"}, nil, DeployFlagValues{IP: "192.168.0.110"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

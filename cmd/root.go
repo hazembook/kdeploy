@@ -19,8 +19,11 @@ var (
 	skipConfirm bool
 	vmRAM       string
 	vmCPUs      string
-	vmSize      string
-	vmNetwork   string
+	vmNetworks  []string
+	extraDisks  []string
+	staticIP    string
+	staticGW    string
+	staticDNS   []string
 	imagePath   string
 	storagePath string
 )
@@ -66,7 +69,6 @@ func Execute(version string) {
 		fang.WithVersion(version),
 		fang.WithNotifySignal(os.Interrupt),
 		fang.WithErrorHandler(handleError),
-		fang.WithoutCompletions(),
 		fang.WithoutManpage(),
 	)
 	if err == nil {
@@ -106,6 +108,9 @@ func configureCommandGroups() {
 		&cobra.Group{ID: "images", Title: "Images"},
 		&cobra.Group{ID: "config", Title: "Configuration"},
 	)
+	// Add the completion command before grouping so it lands in Configuration
+	// instead of an ungrouped section at the top of help.
+	rootCmd.InitDefaultCompletionCmd()
 
 	for _, command := range rootCmd.Commands() {
 		switch command.Name() {
@@ -113,20 +118,39 @@ func configureCommandGroups() {
 			command.GroupID = "vm"
 		case "list", "info", "ip", "console", "edit":
 			command.GroupID = "inspect"
+		case "lab":
+			command.GroupID = "vm"
 		case "download":
 			command.GroupID = "images"
-		case "config", "check":
+		case "config", "check", "completion":
 			command.GroupID = "config"
 		}
 	}
 }
 
 func init() {
+	// Only truly global behavior flags stay persistent. Resource and path
+	// overrides are registered on the commands that consume them, so they do
+	// not appear (or complete) where they would be ignored.
 	rootCmd.PersistentFlags().StringVar(&cfgFile, "config", "", "config file (default ~/.config/kdeploy.conf)")
 	rootCmd.PersistentFlags().BoolVarP(&skipConfirm, "yes", "y", false, "Skip confirmations and use non-interactive defaults")
-	rootCmd.PersistentFlags().StringVarP(&vmRAM, "ram", "r", "", "RAM in MB (default: config or 2048)")
-	rootCmd.PersistentFlags().StringVarP(&vmCPUs, "cpu", "c", "", "Number of vCPUs (default: config or 2)")
-	rootCmd.PersistentFlags().StringVarP(&vmNetwork, "network", "n", "", "Virtual network to use (default: default)")
-	rootCmd.PersistentFlags().StringVarP(&imagePath, "image-path", "i", "", "Override image library path")
-	rootCmd.PersistentFlags().StringVarP(&storagePath, "storage-path", "s", "", "Override VM storage path")
+
+	_ = rootCmd.MarkPersistentFlagFilename("config")
+}
+
+// addResourceFlags registers VM sizing and network overrides.
+func addResourceFlags(cmd *cobra.Command) {
+	cmd.Flags().StringVarP(&vmRAM, "ram", "r", "", "RAM in MB (default: config or 2048)")
+	cmd.Flags().StringVarP(&vmCPUs, "cpu", "c", "", "Number of vCPUs (default: config or 2)")
+	cmd.Flags().StringArrayVarP(&vmNetworks, "network", "n", nil, "Virtual network (repeatable; name[,mac=AA:BB:CC:DD:EE:FF])")
+}
+
+func addImagePathFlag(cmd *cobra.Command) {
+	cmd.Flags().StringVarP(&imagePath, "image-path", "i", "", "Override image library path")
+	_ = cmd.MarkFlagDirname("image-path")
+}
+
+func addStoragePathFlag(cmd *cobra.Command) {
+	cmd.Flags().StringVarP(&storagePath, "storage-path", "s", "", "Override VM storage path")
+	_ = cmd.MarkFlagDirname("storage-path")
 }

@@ -1,7 +1,7 @@
 # kdeploy decisions
 
 Durable decisions for the Go rewrite and the Tier B UI refresh. Last updated
-2026-10-31. The approved implementation plan remains the source for the
+2026-12-05. The approved implementation plan remains the source for the
 phase-by-phase rollout; this file records the choices that should survive it.
 
 ## Stack and scope
@@ -85,8 +85,25 @@ phase-by-phase rollout; this file records the choices that should survive it.
 | D37 | `--json` and `--quiet` | Requires an output contract for every command |
 | D38 | Native Go downloader with a styled progress bar | Separate downloader investigation already exists |
 | D39 | `create` alias | Redundant with `deploy` |
-| D40 | `completion` and `man` commands | Disabled intentionally to preserve the command set |
+| D40 | `man` command | Still disabled; `completion` is now enabled and grouped under Configuration |
 | D41 | Usage-error exit code `2` | Needs a typed usage-error path and a deliberate compatibility change |
+
+## Lab profiles
+
+| ID | Decision | Reason |
+|---|---|---|
+| D46 | Lab profiles are embedded YAML, overridable by a file of the same name in `~/.config/kdeploy/labs/` | Profiles ship with the binary (offline, no extra download) and stay editable without a release. The name is the identity, so an override replaces the whole profile. |
+| D47 | Static lab addressing uses cloud-init network-config v2 matched by MAC (`cloud-localds -N`), not Anaconda or kickstart | Cloud images are the supported base; the network is declarative and applied on first boot. Anaconda install-time topics (partitioning, package selection) remain manual exercises; a text-mode kickstart install is separate future work. |
+| D48 | `rhcsa-ch01` defaults to the book's `192.168.0.0/24` on a `kdeploy`-owned `rhcsa-lab` network; the host's existing `rhcsa-net` (`172.16.1.0/24`) is not assumed | The book's addresses match the lab; the host network is a local accident. A user who wants the existing network overrides the profile, and `lab destroy` removes only networks `kdeploy` created. |
+| D49 | `lab apply` is state-driven; `lab destroy` removes VMs, overlays, seed ISOs, data disks, SSH aliases, state, and — for a network it created — the UFW route rule and the network. `--keep-on-failure` preserves a partial lab | A lab is a set of resources, not just VMs; leaving disks, aliases, or a firewall rule for a deleted bridge behind breaks the next apply or leaks host state. State is the source of truth so destroy works without the profile. |
+| D50 | Adopt the playbooks subset: `make spec/map/size/cov/review`, a non-writing `lint`, `docs/lab-runbook.md`, and `make lab-drill`; skip the ownership matrix, bootstrap, and full kit include | A single-owner alpha CLI gets the review and test-inventory value without matrix bookkeeping or a second build system. The drill is the lab analogue of a restore drill: a lab you have not destroyed and re-applied is not reproducible. |
+
+## CLI surface
+
+| ID | Decision | Reason |
+|---|---|---|
+| D51 | Only `--config` and `--yes` are persistent; `--ram`/`--cpu`/`--network` are local to `deploy`, `--image-path` to `deploy`/`download`/`lab apply`, and `--storage-path` to `deploy`/`destroy`/`lab apply`. `--reconfig` and `--show-config` are root-local | Inherited flags otherwise appear in help and completion on commands that ignore them; root-only shortcuts should fail loudly on a subcommand instead of silently doing nothing. |
+| D52 | Disk size is the documented positional `<vm_name> [disk_size]`; the duplicate `-d/--size` flag is removed | Matches the legacy bash interface and the README, and leaves `--disk` as the one flag for extra data disks instead of two ways to set the primary disk. |
 
 ## References
 

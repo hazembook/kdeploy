@@ -83,6 +83,8 @@ func init() {
 	configCmd.AddCommand(configShowCmd)
 	rootCmd.AddCommand(configCmd)
 
-	rootCmd.PersistentFlags().Bool("reconfig", false, "Reconfigure image/storage paths and exit")
-	rootCmd.PersistentFlags().Bool("show-config", false, "Show current config and exit")
+	// Shortcuts are meaningful only on the bare root command. Keeping them
+	// local means subcommands reject them instead of silently ignoring them.
+	rootCmd.Flags().Bool("reconfig", false, "Reconfigure image/storage paths and exit")
+	rootCmd.Flags().Bool("show-config", false, "Show current config and exit")
 }

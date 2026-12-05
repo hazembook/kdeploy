@@ -311,6 +311,7 @@ func commandExists(name string) bool {
 
 func init() {
 	rootCmd.AddCommand(downloadCmd)
+	addImagePathFlag(downloadCmd)
 	downloadCmd.Flags().BoolP("list", "l", false, "List available images")
 	downloadCmd.Flags().String("url", "", "Download from a custom URL")
 }
