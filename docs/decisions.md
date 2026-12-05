@@ -75,6 +75,7 @@ phase-by-phase rollout; this file records the choices that should survive it.
 | D43 | Keep the remote layout `origin` = Codeberg, `lab` = GitLab, `hub` = GitHub, with `main` tracking `origin/main`; do not rename remotes | Preserves existing tracking and credentials; Codeberg is the canonical primary |
 | D44 | `v3.4` stays as the legacy bash release; the Go rewrite is versioned `v0.0.1` (scaffold at `30ebdd1`) and `v0.1.0` (first usable Go release, alpha) | Tags label commits, not ranges; the bash and Go eras stay historically accurate without rewriting tags |
 | D45 | Version bumps belong to program releases, not docs-only commits: `0.1.x` for fixes, `0.x.0` for features/UX, `1.0.0` for a frozen CLI/config/output contract | Keeps tags meaningful and avoids tagging every documentation change |
+| D53 | Work branches merge into `main` with `git merge --no-ff`; keep the merge commit as the task boundary | Makes the whole task revertible with one `git revert -m 1`, and `git log --first-parent` reads as a task history. The linear `chore(br)` commits stay inside the bubble instead of flattening into `main`. |
 
 ## Deferred work
 

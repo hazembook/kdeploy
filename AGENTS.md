@@ -1,6 +1,6 @@
 # kdeploy Agent Instructions
 
-> **Alpha Phase**: All work branches from and merges to `main` (fast-forward only). The rewrite has reached feature parity with the bash script, but the project is still alpha: commands, flags, config, and output may change.
+> **Alpha Phase**: All work branches from and merge to `main` with a merge commit (`git merge --no-ff`). The rewrite has reached feature parity with the bash script, but the project is still alpha: commands, flags, config, and output may change.
 >
 > **Push policy**: The agent **never pushes** — not to `origin`, `lab`, `hub`, or any other remote, and not tags. It commits locally, runs the gates, and stops with a handoff. The human pushes manually so they can drop, reword, reset, or rebase local history before publishing.
 
@@ -83,7 +83,7 @@ Rationale: single-owner project. The agent works on isolated, reproducible steps
 
 - **Agent** owns: check br, branch, claim, investigate, present investigation report, implement, test, quality gates, present handoff report
 - **Human** owns: review investigation report (approve approach), review diff + handoff (approve publish), **all pushes and tags**
-- **After confirmation, agent** owns: `br close`, commit JSONL export, ff-merge to `main`, clean up branch — then **stops**. The human pushes.
+- **After confirmation, agent** owns: `br close`, commit JSONL export, `--no-ff` merge to `main`, clean up branch — then **stops**. The human pushes.
 
 **Pausing a task (work not finished):**
 ```bash
@@ -157,14 +157,16 @@ Presented after quality gates pass, before publishing. Wait for explicit confirm
    ```
    The `--reason` must be a substantive summary, not git bookkeeping.
 
-8. **Fast-forward `main` locally (no push):**
+8. **Merge `main` locally with `--no-ff` (no push):**
    ```bash
    git rebase main
    git switch main
-   git merge <feat-branch>   # fast-forward
+   git merge --no-ff <feat-branch> -m "merge: <task summary>"
    ```
-   The agent stops here. The human reviews `git log` / `git diff` and pushes
-   manually (`git push <remote> main` and any tags) when ready.
+   The merge commit is the feature boundary: the task can be reverted as one
+   unit with `git revert -m 1 <merge>`, and `git log --first-parent` reads as a
+   task history. The agent stops here. The human reviews `git log` / `git diff`
+   and pushes manually (`git push <remote> main` and any tags) when ready.
 
 9. **Delete the local feature branch:**
    ```bash
@@ -223,7 +225,7 @@ VHS, `ttyd`, and `ffmpeg`; those are development tools, not Go dependencies.
 - **Error handling**: wrap errors with `%w` using `fmt.Errorf("context: %w", err)`. Return early on failure in deploy pipeline.
 - **Testing**: std `testing` package, table-driven tests for pure functions, integration tests for hypervisor/ssh (gated on virsh availability). UI policy tests belong in `internal/ui`; command policy tests in `cmd`.
 - **Commit messages**: Conventional Commits (`type(scope): message`), imperative mood, ≤ 72 chars. Use footer `Refs: br-xxx` for issue linkage.
-- **Branches**: `feat/<short-description>` off `main`. One branch per task. Merge fast-forward into `main` only after explicit approval. **Never push**; the human publishes manually.
+- **Branches**: `feat/<short-description>` off `main`. One branch per task. Merge with `--no-ff` into `main` only after explicit approval; keep the merge commit as the task boundary. **Never push**; the human publishes manually.
 - **Config format**: `~/.config/kdeploy.conf` — `KEY=VAL` lines, `#` comments. Keys: `IMAGE_PATH`, `STORAGE_PATH`, `DEFAULT_VM_SIZE`, `DEFAULT_RAM`, `DEFAULT_CPUS`, `DEFAULT_PASSWORD`.
 - **Code comments**: keep code self-documenting. No TODO/FIXME/HACK markers — use br. No commented-out code.
 - **New output**: use the shared `internal/ui` helpers. Never write a prompt to stdout. Add a plain golden test when adding a table and a manual TTY check for a new form.
