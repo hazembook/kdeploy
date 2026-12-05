@@ -70,7 +70,6 @@ func Execute(version string) {
 		fang.WithVersion(version),
 		fang.WithNotifySignal(os.Interrupt),
 		fang.WithErrorHandler(handleError),
-		fang.WithoutCompletions(),
 		fang.WithoutManpage(),
 	)
 	if err == nil {
@@ -110,6 +109,9 @@ func configureCommandGroups() {
 		&cobra.Group{ID: "images", Title: "Images"},
 		&cobra.Group{ID: "config", Title: "Configuration"},
 	)
+	// Add the completion command before grouping so it lands in Configuration
+	// instead of an ungrouped section at the top of help.
+	rootCmd.InitDefaultCompletionCmd()
 
 	for _, command := range rootCmd.Commands() {
 		switch command.Name() {
@@ -121,7 +123,7 @@ func configureCommandGroups() {
 			command.GroupID = "vm"
 		case "download":
 			command.GroupID = "images"
-		case "config", "check":
+		case "config", "check", "completion":
 			command.GroupID = "config"
 		}
 	}
@@ -135,4 +137,9 @@ func init() {
 	rootCmd.PersistentFlags().StringArrayVarP(&vmNetworks, "network", "n", nil, "Virtual network (repeatable; name[,mac=AA:BB:CC:DD:EE:FF])")
 	rootCmd.PersistentFlags().StringVarP(&imagePath, "image-path", "i", "", "Override image library path")
 	rootCmd.PersistentFlags().StringVarP(&storagePath, "storage-path", "s", "", "Override VM storage path")
+
+	// Let the shell complete the path flags.
+	_ = rootCmd.MarkPersistentFlagFilename("config")
+	_ = rootCmd.MarkPersistentFlagDirname("image-path")
+	_ = rootCmd.MarkPersistentFlagDirname("storage-path")
 }

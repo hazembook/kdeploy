@@ -227,6 +227,36 @@ kdeploy check              # Check dependencies
 kdeploy check --install    # Check + auto-install missing packages
 ```
 
+### Shell completion
+
+`kdeploy` generates completion scripts for bash, zsh, fish, and PowerShell.
+Arguments complete too: VM names come from `virsh list --all`, lab commands
+complete profile names (only applied labs for `destroy`), and `download`
+completes the catalog keys.
+
+Bash, user-local (no sudo):
+
+```bash
+mkdir -p ~/.local/share/bash-completion/completions
+kdeploy completion bash > ~/.local/share/bash-completion/completions/kdeploy
+```
+
+Fish:
+
+```bash
+mkdir -p ~/.config/fish/completions
+kdeploy completion fish > ~/.config/fish/completions/kdeploy.fish
+```
+
+Zsh (use a writable directory on your `$fpath`):
+
+```bash
+kdeploy completion zsh > "${fpath[1]}/_kdeploy"
+```
+
+Reload the shell or start a new session. Run `kdeploy completion <shell>
+--help` for the shell's own install instructions.
+
 ## First Run Experience
 
 The first interactive `deploy` without a config file opens a form instead of
