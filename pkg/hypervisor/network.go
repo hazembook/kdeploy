@@ -263,7 +263,7 @@ func EnsureNetwork(spec NetworkSpec, useSudo bool) (bool, error) {
 	if err != nil {
 		return false, fmt.Errorf("mktemp: %w", err)
 	}
-	defer os.RemoveAll(dir)
+	defer func() { _ = os.RemoveAll(dir) }()
 	path := filepath.Join(dir, spec.Name+".xml")
 	if err := os.WriteFile(path, []byte(xmlText), 0600); err != nil {
 		return false, fmt.Errorf("write network xml: %w", err)
