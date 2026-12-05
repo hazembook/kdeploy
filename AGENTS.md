@@ -103,6 +103,7 @@ git rebase main
 - Check `br ready` before asking "what should I work on?"
 - Branch per task — create a feature branch for each change
 - Commit between tasks — close and commit before claiming the next one
+- Keep each commit reviewable (aim for < ~400 lines); split a feature by its br subtasks
 - Do NOT create markdown TODO lists
 - Do NOT use external issue trackers
 - Do NOT duplicate tracking systems

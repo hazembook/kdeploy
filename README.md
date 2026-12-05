@@ -181,6 +181,12 @@ partitioning, hostname/IP changes, and package work remain manual practice.
 `lab apply --replace` recreates VMs that already exist, and
 `lab apply --keep-on-failure` keeps a partially created lab for debugging.
 
+See [`docs/lab-runbook.md`](docs/lab-runbook.md) for the full apply, verify,
+override, and destroy runbook. To reuse the host's existing `rhcsa-net`
+(`172.16.1.0/24`), override the profile in `~/.config/kdeploy/labs/` — the
+runbook has the exact YAML. `make lab-drill` proves apply and destroy with
+fake libvirt tools and never creates a real VM or network.
+
 ### VM Management (built-in virsh wrappers)
 
 ```bash
