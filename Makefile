@@ -76,8 +76,8 @@ size:
 		printf '%-45s %6s\n' "$$pkg" "$$n"; done | sort -k2 -rn
 
 cov:
-	@go test -coverprofile=cover.out ./...
-	@go tool cover -func=cover.out | tail -30
+	@tmp=$$(mktemp); trap 'rm -f "$$tmp"' EXIT; \
+	go test -coverprofile="$$tmp" ./... && go tool cover -func="$$tmp" | tail -30
 
 # The five-minute loop: issue note, diff shape, gates.
 review:
