@@ -89,6 +89,37 @@ kdeploy info win11qa
 The answer file is on `<storage>/<vm>-seed.iso` and contains the local admin
 password in plain text (mode 0600). It is removed by `kdeploy destroy`.
 
+## 4b. Prepared golden images
+
+For repeatable QA/customer test images, customize a Windows VM once and keep it
+as a golden qcow2 in the image library:
+
+```bash
+# 1. Build and customize the VM with the normal Windows ISO flow
+kdeploy deploy win11-template 80G -r 4096 -c 2
+# install Marbello, ShareX, desired runtimes/settings, and optionally
+# map a host shared folder (see Marbello-test packaging/windows)
+# 2. Shut down cleanly, then compact the installed disk
+kdeploy shutdown win11-template
+qemu-img convert -c -O qcow2 \
+  /var/lib/libvirt/images/win11-template.qcow2 \
+  ~/VM/cloud_images/win11-marbello-golden.qcow2
+# remove the builder VM when finished
+kdeploy destroy win11-template
+
+# 3. Deploy fast copies from the golden image
+kdeploy deploy win11qa 64G -r 4096 -c 2
+kdeploy view win11qa
+```
+
+Prepared Windows images are detected from a `win10`/`win11`/`win7` filename
+with a `.qcow2` extension and use a copy-on-write overlay. They only need
+`virsh`, `virt-install`, `qemu-img`, `swtpm` (for Win11), and OVMF; the ISO
+creation tool is not required for golden-image deploys.
+
+Do not commit Windows ISOs or golden images to the repository; keep them in the
+host image/storage directories.
+
 ## 5. Destroy
 
 ```bash

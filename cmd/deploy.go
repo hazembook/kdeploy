@@ -80,9 +80,9 @@ Windows installation ISO. VM name is required. Optional disk size
 
 		var keyPath string
 		var cmdSudo bool
-		preflightWindows := selected.OS.IsWindows()
-		if preflightWindows {
-			cmdSudo, err = windowsDeployPreflight(u, opts, diskSpaceMinKB)
+		preflightProvisioner := selected.OS.Provisioner
+		if selected.OS.IsWindows() {
+			cmdSudo, err = windowsDeployPreflight(u, opts, selected, diskSpaceMinKB)
 		} else {
 			keyPath, cmdSudo, err = deployPreflight(u, opts, diskSpaceMinKB)
 		}
@@ -110,9 +110,9 @@ Windows installation ISO. VM name is required. Optional disk size
 			if err := validateDeployOptionsForImage(opts, selected); err != nil {
 				return err
 			}
-			if selected.OS.IsWindows() != preflightWindows {
+			if selected.OS.Provisioner != preflightProvisioner {
 				if selected.OS.IsWindows() {
-					cmdSudo, err = windowsDeployPreflight(u, opts, diskSpaceMinKB)
+					cmdSudo, err = windowsDeployPreflight(u, opts, selected, diskSpaceMinKB)
 					keyPath = ""
 				} else {
 					keyPath, cmdSudo, err = deployPreflight(u, opts, diskSpaceMinKB)

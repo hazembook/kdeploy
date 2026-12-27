@@ -94,12 +94,16 @@ func deployPreflight(u *ui.UI, opts DeployOptions, minDiskKB uint64) (keyPath st
 }
 
 // windowsDeployPreflight skips cloud-init, OpenSSL and SSH key checks while
-// requiring the UEFI/TPM/ISO tools for Windows installs.
-func windowsDeployPreflight(u *ui.UI, opts DeployOptions, minDiskKB uint64) (cmdSudo bool, err error) {
+// requiring the tools for Windows ISO installs or prepared golden images.
+func windowsDeployPreflight(u *ui.UI, opts DeployOptions, image detect.ScannedImage, minDiskKB uint64) (cmdSudo bool, err error) {
 	cmdSudo = hypervisor.NeedsSudo()
 	u.Section("Windows pre-flight checks")
 
-	results := append(check.All(opts.StoragePath, minDiskKB), check.RequiredWindowsTools()...)
+	windowsTools := check.RequiredWindowsTools()
+	if image.OS.Provisioner == detect.ProvisionerWindowsImage {
+		windowsTools = check.RequiredWindowsImageTools()
+	}
+	results := append(check.All(opts.StoragePath, minDiskKB), windowsTools...)
 	if err := renderPreflightResults(u, results); err != nil {
 		return cmdSudo, err
 	}
@@ -141,6 +145,9 @@ func removeExistingVM(u *ui.UI, name, storagePath string, cmdSudo bool) error {
 // interactive review (or directly with --yes).
 func executeDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, image detect.ScannedImage, keyPath string) error {
 	if image.OS.IsWindows() {
+		if image.OS.Provisioner == detect.ProvisionerWindowsImage {
+			return executePreparedWindowsDeploy(ctx, u, opts, image)
+		}
 		return executeWindowsDeploy(ctx, u, opts, image)
 	}
 	cmdSudo := hypervisor.NeedsSudo()
@@ -400,6 +407,104 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 	u.Println("Windows installation runs unattended and can take 10-30 minutes.")
 	u.Println("Open the graphical console with `kdeploy view " + opts.Name + "`; run `kdeploy ip " + opts.Name + "` once Windows is up.")
 	u.Println("The answer ISO contains the local administrator password; it is kept with the VM and removed by `kdeploy destroy`.")
+	return nil
+}
+
+// executePreparedWindowsDeploy boots a prepared Windows golden qcow2 image
+// using a copy-on-write overlay. No ISO or answer file is attached.
+func executePreparedWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, image detect.ScannedImage) error {
+	version, err := windowsVersionForImage(image)
+	if err != nil {
+		return err
+	}
+	cmdSudo := hypervisor.NeedsSudo()
+	fileSudo := hypervisor.NeedsPrivilegedPath(opts.StoragePath)
+
+	if err := removeExistingVM(u, opts.Name, opts.StoragePath, cmdSudo); err != nil {
+		return err
+	}
+
+	var cleanupFiles []string
+	defer func() {
+		for _, file := range cleanupFiles {
+			sudoRemove(file)
+		}
+	}()
+
+	u.Section(fmt.Sprintf("Creating Windows VM %q from golden image", opts.Name))
+	backingFmt, err := storage.DetectFormat(image.Path, fileSudo)
+	if err != nil {
+		return fmt.Errorf("detect golden image format: %w", err)
+	}
+	diskPath := filepath.Join(opts.StoragePath, opts.Name+".qcow2")
+	cleanupFiles = append(cleanupFiles, diskPath)
+	if err := u.Spin(ctx, fmt.Sprintf("Disk overlay (%s)", opts.Size), func(context.Context) error {
+		return storage.CreateOverlay(image.Path, diskPath, opts.Size, backingFmt, fileSudo)
+	}); err != nil {
+		return fmt.Errorf("overlay: %w", err)
+	}
+	u.Success("Disk overlay (%s)", opts.Size)
+
+	diskBus := "sata"
+	machine := "q35"
+	if version == windows.Version7 {
+		diskBus = "ide"
+		machine = ""
+	}
+
+	dataPaths := make([]string, 0, len(opts.ExtraDisks))
+	for i, size := range opts.ExtraDisks {
+		path := filepath.Join(opts.StoragePath, fmt.Sprintf("%s-data%d.qcow2", opts.Name, i+1))
+		cleanupFiles = append(cleanupFiles, path)
+		label := fmt.Sprintf("Data disk %d (%s)", i+1, size)
+		if err := u.Spin(ctx, label, func(context.Context) error {
+			return storage.CreateDataDisk(path, size, fileSudo)
+		}); err != nil {
+			return fmt.Errorf("data disk %d: %w", i+1, err)
+		}
+		u.Success("%s", label)
+		dataPaths = append(dataPaths, path)
+	}
+
+	disks := []hypervisor.DiskSpec{{Path: diskPath, Format: "qcow2", Bus: diskBus}}
+	for _, path := range dataPaths {
+		disks = append(disks, hypervisor.DiskSpec{Path: path, Format: "qcow2", Bus: diskBus})
+	}
+	nics := buildNICs(opts)
+	for i := range nics {
+		nics[i].Model = "e1000e"
+	}
+	vmCfg := &hypervisor.VMConfig{
+		Name:       opts.Name,
+		RAM:        opts.RAM,
+		CPUs:       opts.CPUs,
+		Disks:      disks,
+		NICs:       nics,
+		OSVariant:  string(version),
+		Machine:    machine,
+		UEFI:       version.IsUEFI(),
+		SecureBoot: version.RequiresSecureBoot(),
+		Graphics:   "vnc,listen=127.0.0.1",
+		BootOrder:  []string{"hd"},
+		NoImport:   true,
+		NoSerial:   true,
+	}
+	if version.RequiresTPM() {
+		vmCfg.TPMVersion = "2.0"
+	}
+	if err := u.Spin(ctx, "VM defined and booted", func(context.Context) error {
+		return hypervisor.Deploy(vmCfg, cmdSudo)
+	}); err != nil {
+		return fmt.Errorf("deploy: %w", err)
+	}
+	u.Success("VM defined and booted")
+
+	cleanupFiles = nil
+
+	u.Println("")
+	u.Heading("Windows VM started")
+	u.KV("Name", opts.Name, "Image", image.Filename, "Console", "kdeploy view "+opts.Name)
+	u.Println("Open the graphical console with `kdeploy view " + opts.Name + "`; run `kdeploy ip " + opts.Name + "` once Windows networking is up.")
 	return nil
 }
 

@@ -13,6 +13,7 @@ func TestScan(t *testing.T) {
 		"noble-server-cloudimg-amd64.img",
 		"debian-12-generic-amd64.qcow2",
 		"Win10_22H2_English_x64v1.iso",
+		"win11-marbello-golden.qcow2",
 		"ubuntu-24.04-desktop.iso",
 		"readme.txt",
 		"image.tar.gz",
@@ -28,8 +29,8 @@ func TestScan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(images) != 4 {
-		t.Fatalf("expected 4 images, got %d: %+v", len(images), images)
+	if len(images) != 5 {
+		t.Fatalf("expected 5 images, got %d: %+v", len(images), images)
 	}
 
 	expected := map[string]string{
@@ -37,7 +38,9 @@ func TestScan(t *testing.T) {
 		"noble-server-cloudimg-amd64.img":                "ubuntu24.04",
 		"debian-12-generic-amd64.qcow2":                  "debian12",
 		"Win10_22H2_English_x64v1.iso":                   "win10",
+		"win11-marbello-golden.qcow2":                    "win11",
 	}
+	provisioners := map[string]Provisioner{}
 	for _, img := range images {
 		want, ok := expected[img.Filename]
 		if !ok {
@@ -47,9 +50,13 @@ func TestScan(t *testing.T) {
 		if img.OS.OSVariant != want {
 			t.Errorf("%s: got %q, want %q", img.Filename, img.OS.OSVariant, want)
 		}
-		if img.Filename == "Win10_22H2_English_x64v1.iso" && !img.OS.IsWindows() {
-			t.Errorf("Windows ISO was not marked Windows: %+v", img.OS)
-		}
+		provisioners[img.Filename] = img.OS.Provisioner
+	}
+	if provisioners["Win10_22H2_English_x64v1.iso"] != ProvisionerWindowsUnattend {
+		t.Errorf("Windows ISO provisioner = %q", provisioners["Win10_22H2_English_x64v1.iso"])
+	}
+	if provisioners["win11-marbello-golden.qcow2"] != ProvisionerWindowsImage {
+		t.Errorf("Windows golden image provisioner = %q", provisioners["win11-marbello-golden.qcow2"])
 	}
 }
 

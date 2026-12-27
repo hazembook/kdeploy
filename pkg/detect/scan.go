@@ -34,9 +34,9 @@ func Scan(path string) ([]ScannedImage, error) {
 				continue
 			}
 		} else if info.IsWindows() {
-			// Windows support in this cut installs from an ISO; skip Windows
-			// filenames that are not installer media.
-			continue
+			// A Windows qcow2/img is a prepared golden image, not a
+			// cloud-init image.
+			info.Provisioner = ProvisionerWindowsImage
 		}
 		images = append(images, ScannedImage{
 			Path:     filepath.Join(path, e.Name()),

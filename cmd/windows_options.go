@@ -71,6 +71,9 @@ func validateDeployOptionsForImage(opts DeployOptions, image detect.ScannedImage
 	if ram, err := strconv.Atoi(strings.TrimSpace(opts.RAM)); err == nil && ram < version.MinRAMMB() {
 		return fmt.Errorf("%s requires at least %d MB RAM (got %s)", version.Label(), version.MinRAMMB(), opts.RAM)
 	}
+	if image.OS.Provisioner == detect.ProvisionerWindowsImage {
+		return nil
+	}
 	_, err = windows.NewConfig(version, opts.Name, opts.WindowsUser, opts.Password, opts.ProductKey)
 	return err
 }

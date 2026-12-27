@@ -100,6 +100,7 @@ phase-by-phase rollout; this file records the choices that should survive it.
 | D58 | Windows consumer ISOs resolve current official Microsoft connector URLs at download time; Win11 Enterprise Evaluation uses the official fwlink; Win7 is bring-your-own only | Microsoft signed URLs expire, and bundling/pirating Windows media or bypassing activation is not acceptable |
 | D59 | Windows deploys return after starting the unattended installer and use `kdeploy view` (virt-viewer) instead of serial console/SSH | Installation takes 10–30 minutes and Windows has no serial-console/SSH setup by default; a long blocking wait would be misleading |
 | D60 | Answer ISO contains the local admin password in plaintext and is written mode 0600; reuse `<vm>-seed.iso` cleanup | Windows unattend requires a plaintext password value; restrictive permissions and destroy cleanup limit exposure |
+| D61 | Prepared Windows golden images are `.qcow2` files with the same `win10`/`win11`/`win7` filename detection and are deployed with overlays and no ISO/answer media; ISO tools are not required for this path | A customized Marbello/ShareX image can be built once and cloned in seconds, avoiding repeated Windows installation while keeping official-media unattended install for clean builds |
 
 ## Lab profiles
 

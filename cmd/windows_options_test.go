@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/hazembook/kdeploy/pkg/detect"
@@ -96,6 +97,35 @@ func TestValidateDeployOptionsForImageWindows(t *testing.T) {
 	bad.Password = ""
 	if err := validateDeployOptionsForImage(bad, image); err == nil {
 		t.Error("empty Windows password accepted")
+	}
+}
+
+func TestPreparedWindowsImageOptions(t *testing.T) {
+	image := detect.ScannedImage{
+		Filename: "win11-marbello-golden.qcow2",
+		OS: detect.ImageInfo{
+			OSVariant:   "win11",
+			Distro:      "windows",
+			Release:     "11",
+			Provisioner: detect.ProvisionerWindowsImage,
+		},
+	}
+	opts := DeployOptions{
+		Name:    "golden",
+		RAM:     "4096",
+		Size:    "64G",
+		Network: "default",
+	}
+	opts = applyWindowsDefaults(opts, image.OS)
+	if err := validateDeployOptionsForImage(opts, image); err != nil {
+		t.Fatalf("prepared image options rejected without password/user: %v", err)
+	}
+	rows := strings.Join(reviewRows(opts, image), "|")
+	if !strings.Contains(rows, "Mode|golden image") || !strings.Contains(rows, "Console|kdeploy view golden") {
+		t.Errorf("prepared image review rows = %s", rows)
+	}
+	if strings.Contains(rows, "User|") || strings.Contains(rows, "SSH|") {
+		t.Errorf("prepared image review rows leaked ISO/SSH fields: %s", rows)
 	}
 }
 
