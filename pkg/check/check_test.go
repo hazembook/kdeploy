@@ -114,6 +114,22 @@ func TestRequiredWindowsTools(t *testing.T) {
 	}
 }
 
+func TestRequiredWindowsImageTools(t *testing.T) {
+	results := RequiredWindowsImageTools()
+	names := map[string]bool{}
+	for _, r := range results {
+		names[r.Name] = true
+	}
+	for _, want := range []string{"virsh", "virt-install", "qemu-img", "swtpm", "OVMF firmware", "Dependencies"} {
+		if !names[want] {
+			t.Errorf("RequiredWindowsImageTools missing %q: %+v", want, results)
+		}
+	}
+	if names["ISO tool"] {
+		t.Error("prepared image tools should not require an ISO creation tool")
+	}
+}
+
 func TestRequiredTools(t *testing.T) {
 	results := RequiredTools()
 	// We expect at least some tools to exist on the test system

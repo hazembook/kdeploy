@@ -11,6 +11,8 @@ const (
 	// ProvisionerWindowsUnattend installs Windows from an ISO with an
 	// Autounattend.xml answer file.
 	ProvisionerWindowsUnattend Provisioner = "windows-unattend"
+	// ProvisionerWindowsImage boots a prepared Windows golden qcow2 image.
+	ProvisionerWindowsImage Provisioner = "windows-image"
 )
 
 type ImageInfo struct {
@@ -20,9 +22,9 @@ type ImageInfo struct {
 	Provisioner Provisioner
 }
 
-// IsWindows reports whether this image uses the Windows unattended installer.
+// IsWindows reports whether this image is a Windows guest image.
 func (i ImageInfo) IsWindows() bool {
-	return i.Distro == "windows" || i.Provisioner == ProvisionerWindowsUnattend
+	return i.Distro == "windows" || i.Provisioner == ProvisionerWindowsUnattend || i.Provisioner == ProvisionerWindowsImage
 }
 
 func DetectOS(filename string) ImageInfo {

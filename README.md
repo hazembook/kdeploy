@@ -262,6 +262,13 @@ kdeploy ip win11qa       # DHCP IP after Windows networking comes up
 
 Notes:
 
+- **Prepared golden images:** a Windows `.qcow2` file in the image library
+  (for example `win11-marbello-golden.qcow2` or `win10-golden.qcow2`) is detected
+  as a prepared Windows image. `kdeploy deploy <name>` creates a fast
+  copy-on-write overlay and boots it directly without an ISO or answer file.
+  Build the golden image once from an unattended install, customize it, shut it
+  down, and place the qcow2 in the image library; use `qemu-img convert -c -O qcow2`
+  to compact it. Use `kdeploy destroy` to remove the overlay.
 - Windows deployments return after starting the installer; they do not wait for
   SSH. Use `kdeploy view` and `kdeploy ip` while/after Windows installs.
 - Static networking (`--ip`/`--gateway`/`--dns`) and cloud-init packages are not

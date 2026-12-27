@@ -310,10 +310,7 @@ func isoCreationTool() string {
 	return ""
 }
 
-// RequiredWindowsTools checks the tools needed for unattended Windows
-// ISO-based deployments. Linux cloud-init tools are intentionally not
-// required here.
-func RequiredWindowsTools() []Result {
+func requiredWindowsTools(requireISO bool) []Result {
 	var results []Result
 	var missing []string
 
@@ -333,14 +330,16 @@ func RequiredWindowsTools() []Result {
 	addTool("virt-install", "virt-install", "virt-install")
 	addTool("qemu-img", "qemu-img", "qemu-utils / qemu-img")
 	addTool("swtpm", "swtpm", "swtpm")
-	if isoCreationTool() == "" {
-		missing = append(missing, "ISO tool")
-		results = append(results, Result{
-			Name: "ISO tool", Passed: false,
-			Error: "xorriso or genisoimage not found (install xorriso/cdrtools)",
-		})
-	} else {
-		results = append(results, Result{Name: "ISO tool", Passed: true})
+	if requireISO {
+		if isoCreationTool() == "" {
+			missing = append(missing, "ISO tool")
+			results = append(results, Result{
+				Name: "ISO tool", Passed: false,
+				Error: "xorriso or genisoimage not found (install xorriso/cdrtools)",
+			})
+		} else {
+			results = append(results, Result{Name: "ISO tool", Passed: true})
+		}
 	}
 	ovmf := OVMF()
 	if ovmf.Passed {
@@ -359,6 +358,19 @@ func RequiredWindowsTools() []Result {
 		results = append(results, Result{Name: "Dependencies", Passed: true})
 	}
 	return results
+}
+
+// RequiredWindowsTools checks the tools needed for unattended Windows
+// ISO-based deployments. Linux cloud-init tools are intentionally not
+// required here.
+func RequiredWindowsTools() []Result {
+	return requiredWindowsTools(true)
+}
+
+// RequiredWindowsImageTools checks tools for prepared Windows golden images;
+// ISO authoring tools are not required.
+func RequiredWindowsImageTools() []Result {
+	return requiredWindowsTools(false)
 }
 
 func DetectDistro() string {

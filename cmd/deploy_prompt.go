@@ -420,13 +420,17 @@ func reviewRows(opts DeployOptions, image detect.ScannedImage) []string {
 		"Storage", opts.StoragePath,
 	}
 	if image.OS.IsWindows() {
-		user := opts.WindowsUser
-		if user == "" {
-			user = windows.SanitizeUsername(os.Getenv("USER"))
-		}
-		rows = append(rows, "User", user, "Console", "kdeploy view "+opts.Name)
-		if strings.TrimSpace(opts.ProductKey) != "" {
-			rows = append(rows, "Product key", "set")
+		if image.OS.Provisioner == detect.ProvisionerWindowsImage {
+			rows = append(rows, "Mode", "golden image", "Console", "kdeploy view "+opts.Name)
+		} else {
+			user := opts.WindowsUser
+			if user == "" {
+				user = windows.SanitizeUsername(os.Getenv("USER"))
+			}
+			rows = append(rows, "Mode", "unattended ISO", "User", user, "Console", "kdeploy view "+opts.Name)
+			if strings.TrimSpace(opts.ProductKey) != "" {
+				rows = append(rows, "Product key", "set")
+			}
 		}
 	} else {
 		rows = append(rows, "SSH", fmt.Sprintf("%s, %s-root", opts.Name, opts.Name))
