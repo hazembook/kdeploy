@@ -56,15 +56,24 @@ func (n NICSpec) arg() string {
 }
 
 type VMConfig struct {
-	Name      string
-	RAM       string
-	CPUs      string
-	Disks     []DiskSpec
-	NICs      []NICSpec
-	OSVariant string
+	Name       string
+	RAM        string
+	CPUs       string
+	Disks      []DiskSpec
+	NICs       []NICSpec
+	OSVariant  string
+	Machine    string
+	UEFI       bool
+	SecureBoot bool
+	TPMVersion string
+	Graphics   string
+	BootOrder  []string
+	NoImport   bool
+	NoSerial   bool
 }
 
-func Deploy(cfg *VMConfig, useSudo bool) error {
+// VirtInstallArgs builds the exact virt-install argv for a VM config.
+func VirtInstallArgs(cfg *VMConfig) []string {
 	args := []string{
 		"virt-install",
 		"--name", cfg.Name,
@@ -77,13 +86,46 @@ func Deploy(cfg *VMConfig, useSudo bool) error {
 	for _, nic := range cfg.NICs {
 		args = append(args, "--network", nic.arg())
 	}
-	args = append(args,
-		"--os-variant", cfg.OSVariant,
-		"--graphics", "vnc,listen=127.0.0.1",
-		"--console", "pty,target_type=serial",
-		"--import",
-		"--noautoconsole",
-	)
+	args = append(args, "--os-variant", cfg.OSVariant)
+	if cfg.Machine != "" {
+		args = append(args, "--machine", cfg.Machine)
+	}
+	bootOpts := []string{}
+	if cfg.UEFI || cfg.SecureBoot {
+		bootOpts = append(bootOpts, "uefi")
+	}
+	if cfg.SecureBoot {
+		bootOpts = append(bootOpts,
+			"firmware.feature0.name=secure-boot",
+			"firmware.feature0.enabled=yes",
+			"firmware.feature1.name=enrolled-keys",
+			"firmware.feature1.enabled=yes",
+		)
+	}
+	bootOpts = append(bootOpts, cfg.BootOrder...)
+	if len(bootOpts) > 0 {
+		args = append(args, "--boot", strings.Join(bootOpts, ","))
+	}
+	if cfg.TPMVersion != "" {
+		args = append(args, "--tpm", "backend.type=emulator,backend.version="+cfg.TPMVersion)
+	}
+	graphics := cfg.Graphics
+	if graphics == "" {
+		graphics = "vnc,listen=127.0.0.1"
+	}
+	args = append(args, "--graphics", graphics)
+	if !cfg.NoSerial {
+		args = append(args, "--console", "pty,target_type=serial")
+	}
+	if !cfg.NoImport {
+		args = append(args, "--import")
+	}
+	args = append(args, "--noautoconsole")
+	return args
+}
+
+func Deploy(cfg *VMConfig, useSudo bool) error {
+	args := VirtInstallArgs(cfg)
 
 	cmd := exec.Command("sudo", args...)
 	if !useSudo {
@@ -212,6 +254,22 @@ func VMConsole(name string, useSudo bool) error {
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("virsh console: %w", err)
+	}
+	return nil
+}
+
+// VMView opens the guest graphical display with virt-viewer.
+func VMView(name string, useSudo bool) error {
+	args := []string{"virt-viewer", "--connect", "qemu:///system", name}
+	if useSudo {
+		args = append([]string{"sudo"}, args...)
+	}
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Stdin = os.Stdin
+	cmd.Stdout = os.Stdout
+	cmd.Stderr = os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("virt-viewer: %w", err)
 	}
 	return nil
 }

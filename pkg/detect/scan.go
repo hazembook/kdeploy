@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 type ScannedImage struct {
@@ -23,14 +24,22 @@ func Scan(path string) ([]ScannedImage, error) {
 		if e.IsDir() {
 			continue
 		}
-		ext := filepath.Ext(e.Name())
-		if ext != ".qcow2" && ext != ".img" {
+		ext := strings.ToLower(filepath.Ext(e.Name()))
+		if ext != ".qcow2" && ext != ".img" && ext != ".iso" {
 			continue
 		}
-		fullPath := filepath.Join(path, e.Name())
 		info := DetectOS(e.Name())
+		if ext == ".iso" {
+			if !info.IsWindows() {
+				continue
+			}
+		} else if info.IsWindows() {
+			// Windows support in this cut installs from an ISO; skip Windows
+			// filenames that are not installer media.
+			continue
+		}
 		images = append(images, ScannedImage{
-			Path:     fullPath,
+			Path:     filepath.Join(path, e.Name()),
 			Filename: e.Name(),
 			OS:       info,
 		})
