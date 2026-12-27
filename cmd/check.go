@@ -15,17 +15,27 @@ var checkCmd = &cobra.Command{
 	Long: `Checks the command-line tools required by kdeploy.
 
 The command exits non-zero when any dependency is missing. Use --install to
-install the missing tools for the detected distribution.`,
+install the missing tools for the detected distribution. Pass --windows to
+check UEFI/TPM/ISO tools for Windows guest deployments instead of the
+Linux cloud-init tools.`,
 	Args: cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		u := ui.New()
 		autoInstall, _ := cmd.Flags().GetBool("install")
+		windowsTools, _ := cmd.Flags().GetBool("windows")
 
 		results := check.RequiredTools()
+		if windowsTools {
+			results = check.RequiredWindowsTools()
+		}
 		renderCheckResults(u, results)
 		if err := checkExit(results); err != nil {
 			if !autoInstall {
-				u.Muted("Install them with `kdeploy check --install` or manually.")
+				if windowsTools {
+					u.Muted("Install them with `kdeploy check --windows --install` or manually.")
+				} else {
+					u.Muted("Install them with `kdeploy check --install` or manually.")
+				}
 				return err
 			}
 			if !skipConfirm {
@@ -37,6 +47,9 @@ install the missing tools for the detected distribution.`,
 			distro := check.DetectDistro()
 			pkgMgr := check.PackageManager(distro)
 			pkgs := check.DistroPackageList(distro)
+			if windowsTools {
+				pkgs = check.WindowsPackageList(distro)
+			}
 			if pkgs == "" {
 				return fmt.Errorf("no package list for distro %q; install the missing tools manually", distro)
 			}
@@ -58,11 +71,15 @@ install the missing tools for the detected distribution.`,
 				}
 			}
 
-			if err := check.InstallDependencies(distro, pkgMgr); err != nil {
+			if err := check.InstallPackages(pkgs, pkgMgr); err != nil {
 				return fmt.Errorf("install: %w", err)
 			}
 
-			results = check.RequiredTools()
+			if windowsTools {
+				results = check.RequiredWindowsTools()
+			} else {
+				results = check.RequiredTools()
+			}
 			renderCheckResults(u, results)
 			if err := checkExit(results); err != nil {
 				return err
@@ -114,5 +131,6 @@ func renderCheckResults(u *ui.UI, results []check.Result) {
 
 func init() {
 	checkCmd.Flags().Bool("install", false, "Install missing dependencies")
+	checkCmd.Flags().Bool("windows", false, "Check tools needed for Windows unattended ISO deployments")
 	rootCmd.AddCommand(checkCmd)
 }

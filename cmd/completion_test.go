@@ -39,6 +39,11 @@ func TestCompleteImageKeys(t *testing.T) {
 	if !reflect.DeepEqual(names, want) {
 		t.Fatalf("names = %v, want %v", names, want)
 	}
+	names, _ = completeImageKeys(nil, nil, "windows")
+	want = []string{"windows10", "windows11", "windows11-eval"}
+	if !reflect.DeepEqual(names, want) {
+		t.Fatalf("windows names = %v, want %v", names, want)
+	}
 }
 
 func TestCompleteStopsAfterOneArg(t *testing.T) {

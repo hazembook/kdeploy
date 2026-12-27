@@ -84,7 +84,7 @@ func completeImageKeys(_ *cobra.Command, args []string, toComplete string) ([]st
 func init() {
 	for _, command := range []*cobra.Command{
 		destroyCmd, startCmd, stopCmd, rebootCmd, shutdownCmd,
-		consoleCmd, editCmd, getIPCmd, infoCmd,
+		consoleCmd, viewCmd, editCmd, getIPCmd, infoCmd,
 	} {
 		command.ValidArgsFunction = completeVMNames
 	}

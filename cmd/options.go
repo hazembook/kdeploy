@@ -27,6 +27,7 @@ type DeployFlagValues struct {
 	DNS         []string
 	ImagePath   string
 	StoragePath string
+	ProductKey  string
 }
 
 // DeployOptions is the fully resolved deploy input. It is intentionally free
@@ -46,6 +47,8 @@ type DeployOptions struct {
 	DNS         []string
 	Password    string
 	Packages    []string
+	WindowsUser string
+	ProductKey  string
 }
 
 // DeployOptionsFromConfig applies config values over the built-in defaults.
@@ -91,6 +94,7 @@ func ResolveDeployOptions(args []string, cfg *config.Config, flags DeployFlagVal
 	opts.IP = strings.TrimSpace(flags.IP)
 	opts.Gateway = strings.TrimSpace(flags.Gateway)
 	opts.DNS = append([]string(nil), flags.DNS...)
+	opts.ProductKey = strings.TrimSpace(flags.ProductKey)
 	if len(args) == 2 {
 		opts.Size = strings.TrimSpace(args[1])
 	}
@@ -135,6 +139,9 @@ func ResolveDeployOptions(args []string, cfg *config.Config, flags DeployFlagVal
 		return DeployOptions{}, err
 	}
 	if err := ValidatePackages(opts.Packages); err != nil {
+		return DeployOptions{}, err
+	}
+	if err := ValidateProductKey(opts.ProductKey); err != nil {
 		return DeployOptions{}, err
 	}
 	return opts, nil

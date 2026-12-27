@@ -12,6 +12,7 @@ import (
 	"github.com/hazembook/kdeploy/internal/ui"
 	"github.com/hazembook/kdeploy/pkg/detect"
 	"github.com/hazembook/kdeploy/pkg/hypervisor"
+	"github.com/hazembook/kdeploy/pkg/windows"
 )
 
 const (
@@ -28,7 +29,7 @@ func firstImage(imgPath string) (detect.ScannedImage, error) {
 		return detect.ScannedImage{}, fmt.Errorf("scan images: %w", err)
 	}
 	if len(images) == 0 {
-		return detect.ScannedImage{}, fmt.Errorf("no cloud images found in %s; run `kdeploy download` or add an image", imgPath)
+		return detect.ScannedImage{}, fmt.Errorf("no images found in %s; run `kdeploy download` or add an image", imgPath)
 	}
 	return images[0], nil
 }
@@ -42,7 +43,7 @@ func selectImage(ctx context.Context, u *ui.UI, imgPath string) (detect.ScannedI
 			return detect.ScannedImage{}, fmt.Errorf("scan images: %w", err)
 		}
 		if len(images) == 0 {
-			u.Warn("No cloud images found in %s", imgPath)
+			u.Warn("No images found in %s", imgPath)
 			if err := downloadImageInteractive(ctx, u, imgPath); err != nil {
 				if errors.Is(err, errDownloadSkipped) {
 					return detect.ScannedImage{}, fmt.Errorf("no image downloaded")
@@ -64,7 +65,7 @@ func selectImage(ctx context.Context, u *ui.UI, imgPath string) (detect.ScannedI
 			huh.NewGroup(
 				huh.NewSelect[string]().
 					Title("Image").
-					Description("Choose the cloud image to boot.").
+					Description("Choose the image to boot.").
 					Options(imageOptions(images)...).
 					Value(&choice).
 					Height(height),
@@ -128,10 +129,10 @@ func downloadImageInteractive(ctx context.Context, u *ui.UI, imgPath string) err
 	form := huh.NewForm(
 		huh.NewGroup(
 			huh.NewSelect[string]().
-				Title("Download a cloud image").
+				Title("Download an image").
 				Options(options...).
 				Value(&choice).
-				Height(12),
+				Height(16),
 		),
 	)
 	if err := u.RunForm(ctx, form); err != nil {
@@ -144,7 +145,7 @@ func downloadImageInteractive(ctx context.Context, u *ui.UI, imgPath string) err
 			huh.NewGroup(
 				huh.NewInput().
 					Title("Image URL").
-					Description("An http or https URL to a .qcow2 or .img file.").
+					Description("An http or https URL to a .qcow2, .img, or .iso file.").
 					Value(&rawURL).
 					Validate(func(value string) error {
 						_, err := imageFilenameFromURL(value)
@@ -156,14 +157,18 @@ func downloadImageInteractive(ctx context.Context, u *ui.UI, imgPath string) err
 			return err
 		}
 	} else {
-		for _, entry := range catalog {
-			if entry.Key == choice {
-				rawURL = entry.URL
-				break
-			}
-		}
-		if rawURL == "" {
+		entry, ok := lookupDownloadEntry(catalog, choice)
+		if !ok {
 			return fmt.Errorf("unknown catalog image %q", choice)
+		}
+		selection := selectionFromEntry(entry)
+		resolved, err := resolveDownloadSelection(ctx, selection, "en-us", "x64")
+		if err != nil {
+			return err
+		}
+		rawURL = resolved
+		if selection.Windows != nil || selection.FollowRedirect {
+			u.Muted("Microsoft license terms apply; no product key or activation is included.")
 		}
 	}
 
@@ -196,7 +201,10 @@ func downloadImageInteractive(ctx context.Context, u *ui.UI, imgPath string) err
 
 // promptResources collects the resource and access values. The form is
 // prefilled from resolved options so Edit retains previous answers.
-func promptResources(ctx context.Context, u *ui.UI, opts DeployOptions) (DeployOptions, error) {
+func promptResources(ctx context.Context, u *ui.UI, opts DeployOptions, image detect.ScannedImage) (DeployOptions, error) {
+	if image.OS.IsWindows() {
+		return promptWindowsResources(ctx, u, opts)
+	}
 	ram := opts.RAM
 	cpus := opts.CPUs
 	size := opts.Size
@@ -262,6 +270,82 @@ func promptResources(ctx context.Context, u *ui.UI, opts DeployOptions) (DeployO
 	return opts, nil
 }
 
+func promptWindowsResources(ctx context.Context, u *ui.UI, opts DeployOptions) (DeployOptions, error) {
+	ram := opts.RAM
+	cpus := opts.CPUs
+	size := opts.Size
+	networks := opts.Networks
+	if len(networks) == 0 {
+		networks = []string{opts.Network}
+	}
+	network := strings.Join(networks, " ")
+	user := opts.WindowsUser
+	password := opts.Password
+	productKey := opts.ProductKey
+
+	form := huh.NewForm(
+		huh.NewGroup(
+			huh.NewInput().
+				Title("Memory (MB)").
+				Value(&ram).
+				Validate(ValidateRAM),
+			huh.NewInput().
+				Title("vCPUs").
+				Value(&cpus).
+				Validate(ValidateCPUs),
+			huh.NewInput().
+				Title("Disk size").
+				Description("Use a G, M, or T suffix, for example 64G.").
+				Value(&size).
+				Validate(ValidateDiskSize),
+		).Title("Resources"),
+		huh.NewGroup(
+			huh.NewInput().
+				Title("Networks").
+				Description("Space-separated libvirt networks; add ,mac=AA:BB:CC:DD:EE:FF for a fixed MAC.").
+				Value(&network).
+				Validate(validateNetworks),
+			huh.NewInput().
+				Title("Windows username").
+				Description("Local administrator account created during installation.").
+				Value(&user).
+				Validate(func(value string) error {
+					if strings.TrimSpace(value) == "" {
+						return fmt.Errorf("Windows username is required")
+					}
+					return nil
+				}),
+			huh.NewInput().
+				Title("Local administrator password").
+				EchoMode(huh.EchoModePassword).
+				Value(&password).
+				Validate(ui.NotEmpty("local administrator password")),
+			huh.NewInput().
+				Title("Product key (optional)").
+				Description("Leave empty for evaluation media or unactivated Windows.").
+				Value(&productKey).
+				Validate(ValidateProductKey),
+		).Title("Windows access"),
+	)
+	if err := u.RunForm(ctx, form); err != nil {
+		return DeployOptions{}, err
+	}
+
+	opts.RAM = strings.TrimSpace(ram)
+	opts.CPUs = strings.TrimSpace(cpus)
+	opts.Size = strings.TrimSpace(size)
+	opts.Networks = strings.Fields(network)
+	if len(opts.Networks) == 0 {
+		opts.Networks = []string{builtinNetwork}
+	}
+	opts.Network = opts.Networks[0]
+	opts.WindowsUser = windows.SanitizeUsername(user)
+	opts.Password = password
+	opts.ProductKey = strings.TrimSpace(productKey)
+	opts.Packages = nil
+	return opts, nil
+}
+
 func parsePackages(value string) []string {
 	value = strings.TrimSpace(value)
 	if value == "" || strings.EqualFold(value, "none") {
@@ -292,7 +376,7 @@ func reviewDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, image detec
 		case "create":
 			return opts, image, nil
 		case "edit":
-			updated, err := promptResources(ctx, u, opts)
+			updated, err := promptResources(ctx, u, opts, image)
 			if err != nil {
 				return DeployOptions{}, detect.ScannedImage{}, err
 			}
@@ -334,7 +418,18 @@ func reviewRows(opts DeployOptions, image detect.ScannedImage) []string {
 		"Resources", fmt.Sprintf("%s MB RAM · %s vCPU · %s disk", opts.RAM, opts.CPUs, opts.Size),
 		"Network", strings.Join(networks, " "),
 		"Storage", opts.StoragePath,
-		"SSH", fmt.Sprintf("%s, %s-root", opts.Name, opts.Name),
+	}
+	if image.OS.IsWindows() {
+		user := opts.WindowsUser
+		if user == "" {
+			user = windows.SanitizeUsername(os.Getenv("USER"))
+		}
+		rows = append(rows, "User", user, "Console", "kdeploy view "+opts.Name)
+		if strings.TrimSpace(opts.ProductKey) != "" {
+			rows = append(rows, "Product key", "set")
+		}
+	} else {
+		rows = append(rows, "SSH", fmt.Sprintf("%s, %s-root", opts.Name, opts.Name))
 	}
 	if len(opts.ExtraDisks) > 0 {
 		rows = append(rows, "Data disks", strings.Join(opts.ExtraDisks, " "))
