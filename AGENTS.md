@@ -217,13 +217,14 @@ VHS, `ttyd`, and `ffmpeg`; those are development tools, not Go dependencies.
 - **UI layer**: `internal/ui/` owns the Huh form theme, Lip Gloss output,
   width/TTY detection, plain renderer, spinner, and cancellation mapping.
   It must not import `cmd` or `pkg`.
-- **Commands**: `cmd/root.go` (flags), `cmd/deploy.go`, `cmd/destroy.go`, `cmd/download.go`, `cmd/check.go`, `cmd/config.go`, `cmd/list.go`, `cmd/info.go`, `cmd/start.go`, `cmd/shutdown.go`, `cmd/stop.go`, `cmd/reboot.go`, `cmd/console.go`, `cmd/edit.go`, `cmd/ip.go`
+- **Commands**: `cmd/root.go` (flags), `cmd/deploy.go`, `cmd/destroy.go`, `cmd/download.go`, `cmd/check.go`, `cmd/config.go`, `cmd/list.go`, `cmd/info.go`, `cmd/start.go`, `cmd/shutdown.go`, `cmd/stop.go`, `cmd/reboot.go`, `cmd/console.go`, `cmd/view.go`, `cmd/edit.go`, `cmd/ip.go`
 - **Packages** (`pkg/`):
   - `pkg/config/` — `~/.config/kdeploy.conf` key=value parser
   - `pkg/check/` — pre-flight checks (KVM, libvirt, disk space, SSH key)
   - `pkg/detect/` — OS variant detection from filename, qcow2/img scanner
   - `pkg/hypervisor/` — `virt-install`/`virsh` wrappers, IP discovery (`domifaddr` + DHCP leases), privilege detection (`NeedsSudo`, `NeedsPrivilegedPath`)
   - `pkg/iso/` — cloud-init `user-data`/`meta-data` generation, SHA-512 crypt password hashing via `openssl passwd -6`
+  - `pkg/windows/` — Windows `Autounattend.xml` generation, answer ISO creation, and Microsoft ISO download resolver
   - `pkg/storage/` — native `syscall.Statfs` disk checks, overlay creation via `qemu-img`
   - `pkg/ssh/` — SSH config include management (`~/.ssh/kdeploy.d/`), `WaitForSSH` (TCP 22 poll)
 - **Shell-out pattern**: MVP calls `virt-install`, `virsh`, `qemu-img`, `cloud-localds`, `openssl` via `os/exec`; pure-Go bindings deferred

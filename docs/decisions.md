@@ -1,7 +1,7 @@
 # kdeploy decisions
 
-Durable decisions for the Go rewrite and the Tier B UI refresh. Last updated
-2026-12-05. The approved implementation plan remains the source for the
+Durable decisions for the Go rewrite, the Tier B UI refresh, and Windows guest
+support. Last updated 2026-12-27. The approved implementation plan remains the source for the
 phase-by-phase rollout; this file records the choices that should survive it.
 
 ## Stack and scope
@@ -89,6 +89,17 @@ phase-by-phase rollout; this file records the choices that should survive it.
 | D39 | `create` alias | Redundant with `deploy` |
 | D40 | `man` command | Still disabled; `completion` is now enabled and grouped under Configuration |
 | D41 | Usage-error exit code `2` | Needs a typed usage-error path and a deliberate compatibility change |
+
+## Windows guests
+
+| ID | Decision | Reason |
+|---|---|---|
+| D55 | Windows is a separate `windows-unattend` provisioner selected by `.iso` detection; the Linux cloud-init path stays untouched | Windows has no cloud-init or default SSH; branching by provisioner keeps Linux behavior stable |
+| D56 | Generate `Autounattend.xml` ourselves instead of using `virt-install --unattended` | libosinfo's Windows template requires a product key, lacks preinstall VirtIO driver data for Win11, and gives less control over evaluation/unactivated installs, OOBE, and locales |
+| D57 | Use UEFI for Win10/11 (Secure Boot + TPM 2.0 only on Win11), legacy BIOS/MBR for Win7; compatibility SATA/IDE + `e1000e` first | Matches guest requirements without depending on optional VirtIO driver injection; best-effort Win7 profile |
+| D58 | Windows consumer ISOs resolve current official Microsoft connector URLs at download time; Win11 Enterprise Evaluation uses the official fwlink; Win7 is bring-your-own only | Microsoft signed URLs expire, and bundling/pirating Windows media or bypassing activation is not acceptable |
+| D59 | Windows deploys return after starting the unattended installer and use `kdeploy view` (virt-viewer) instead of serial console/SSH | Installation takes 10–30 minutes and Windows has no serial-console/SSH setup by default; a long blocking wait would be misleading |
+| D60 | Answer ISO contains the local admin password in plaintext and is written mode 0600; reuse `<vm>-seed.iso` cleanup | Windows unattend requires a plaintext password value; restrictive permissions and destroy cleanup limit exposure |
 
 ## Lab profiles
 
