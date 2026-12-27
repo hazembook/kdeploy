@@ -86,6 +86,8 @@ func TestImageOSLabel(t *testing.T) {
 	}{
 		{detect.ImageInfo{Distro: "rocky", Release: "10"}, "Rocky 10"},
 		{detect.ImageInfo{Distro: "ubuntu", Release: "24.04"}, "Ubuntu 24.04"},
+		{detect.ImageInfo{Distro: "windows", Release: "11"}, "Windows 11"},
+		{detect.ImageInfo{Distro: "windows", Release: "7"}, "Windows 7"},
 		{detect.ImageInfo{OSVariant: "custom"}, "custom"},
 		{detect.ImageInfo{}, "unknown"},
 	}
@@ -124,6 +126,41 @@ func TestReviewRows(t *testing.T) {
 		if !strings.Contains(rows, want) {
 			t.Errorf("review rows missing %q: %s", want, rows)
 		}
+	}
+}
+
+func TestReviewRowsWindows(t *testing.T) {
+	opts := DeployOptions{
+		Name:        "winqa",
+		RAM:         "4096",
+		CPUs:        "2",
+		Size:        "64G",
+		Network:     "default",
+		StoragePath: "/var/lib/libvirt/images",
+		WindowsUser: "alice",
+		ProductKey:  "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY",
+	}
+	image := detect.ScannedImage{
+		Filename: "Win11_26H2.iso",
+		OS:       detect.ImageInfo{OSVariant: "win11", Distro: "windows", Release: "11", Provisioner: detect.ProvisionerWindowsUnattend},
+	}
+	rows := strings.Join(reviewRows(opts, image), "|")
+	for _, want := range []string{
+		"Image|Win11_26H2.iso",
+		"OS|Windows 11",
+		"User|alice",
+		"Console|kdeploy view winqa",
+		"Product key|set",
+	} {
+		if !strings.Contains(rows, want) {
+			t.Errorf("Windows review rows missing %q: %s", want, rows)
+		}
+	}
+	if strings.Contains(rows, "SSH|") {
+		t.Errorf("Windows review rows must not show SSH: %s", rows)
+	}
+	if strings.Contains(rows, "ABCDE-FGHIJ") {
+		t.Errorf("Windows review rows leaked product key: %s", rows)
 	}
 }
 

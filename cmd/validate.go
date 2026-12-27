@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/hazembook/kdeploy/pkg/windows"
 )
 
 var (
@@ -133,6 +135,11 @@ func ValidateStaticNetwork(ip, gateway string, dns []string) error {
 		}
 	}
 	return nil
+}
+
+// ValidateProductKey checks an optional Windows product key.
+func ValidateProductKey(key string) error {
+	return windows.ValidateProductKey(key)
 }
 
 // ValidatePackages rejects package tokens that could be interpreted as flags

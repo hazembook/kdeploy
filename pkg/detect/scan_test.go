@@ -12,6 +12,8 @@ func TestScan(t *testing.T) {
 		"Rocky-10-GenericCloud-Base.latest.x86_64.qcow2",
 		"noble-server-cloudimg-amd64.img",
 		"debian-12-generic-amd64.qcow2",
+		"Win10_22H2_English_x64v1.iso",
+		"ubuntu-24.04-desktop.iso",
 		"readme.txt",
 		"image.tar.gz",
 	}
@@ -26,14 +28,15 @@ func TestScan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(images) != 3 {
-		t.Fatalf("expected 3 images, got %d", len(images))
+	if len(images) != 4 {
+		t.Fatalf("expected 4 images, got %d: %+v", len(images), images)
 	}
 
 	expected := map[string]string{
 		"Rocky-10-GenericCloud-Base.latest.x86_64.qcow2": "rocky10",
 		"noble-server-cloudimg-amd64.img":                "ubuntu24.04",
 		"debian-12-generic-amd64.qcow2":                  "debian12",
+		"Win10_22H2_English_x64v1.iso":                   "win10",
 	}
 	for _, img := range images {
 		want, ok := expected[img.Filename]
@@ -43,6 +46,9 @@ func TestScan(t *testing.T) {
 		}
 		if img.OS.OSVariant != want {
 			t.Errorf("%s: got %q, want %q", img.Filename, img.OS.OSVariant, want)
+		}
+		if img.Filename == "Win10_22H2_English_x64v1.iso" && !img.OS.IsWindows() {
+			t.Errorf("Windows ISO was not marked Windows: %+v", img.OS)
 		}
 	}
 }

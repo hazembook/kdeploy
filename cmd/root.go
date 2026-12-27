@@ -30,9 +30,9 @@ var (
 
 var rootCmd = &cobra.Command{
 	Use:   "kdeploy",
-	Short: "KVM Cloud Image Deployer",
+	Short: "KVM VM Deployer",
 	Long: `kdeploy automates the creation of KVM virtual machines
-using cloud-init enabled cloud images (qcow2 format).`,
+from cloud-init cloud images (qcow2) or unattended Windows ISO installs.`,
 	RunE: func(cmd *cobra.Command, args []string) error {
 		if reconfig, _ := cmd.Flags().GetBool("reconfig"); reconfig {
 			u := ui.New()
@@ -116,7 +116,7 @@ func configureCommandGroups() {
 		switch command.Name() {
 		case "deploy", "destroy", "start", "shutdown", "stop", "reboot":
 			command.GroupID = "vm"
-		case "list", "info", "ip", "console", "edit":
+		case "list", "info", "ip", "console", "view", "edit":
 			command.GroupID = "inspect"
 		case "lab":
 			command.GroupID = "vm"

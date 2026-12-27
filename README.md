@@ -1,6 +1,7 @@
-# kdeploy - KVM Cloud Image Deployer
+# kdeploy - KVM VM Deployer
 
-A fast, interactive CLI tool for deploying KVM virtual machines from cloud images.
+A fast, interactive CLI tool for deploying KVM virtual machines from Linux cloud
+images or unattended Windows installation ISOs.
 
 > **Status: alpha.** Usable for everyday VM provisioning, but commands, flags,
 > config, and output may still change. Use external backups for irreplaceable
@@ -8,7 +9,7 @@ A fast, interactive CLI tool for deploying KVM virtual machines from cloud image
 
 ## Overview
 
-**kdeploy** automates the creation of KVM virtual machines using cloud-init enabled cloud images (qcow2 format). What used to take 15-30 minutes of GUI installation now takes under 2 minutes.
+**kdeploy** automates the creation of KVM virtual machines using cloud-init enabled cloud images (qcow2 format) or generated `Autounattend.xml` answer files for Windows ISOs. Linux cloud deployments take under 2 minutes; Windows installs run unattended (typically 10–30 minutes).
 
 ### Why kdeploy?
 
@@ -16,6 +17,8 @@ A fast, interactive CLI tool for deploying KVM virtual machines from cloud image
 - **No GUI Needed**: Fully automated, command-line driven
 - **Cloud-Init Integration**: Automatic SSH key injection, user setup, and package installation
 - **Multiple Distros**: Support for Rocky Linux (10, 9, 8), Ubuntu (24.04, 22.04, 20.04), and Debian (13, 12, 11)
+- **Windows guests**: unattended ISO installs for Windows 10 (UEFI), Windows 11 (UEFI + Secure Boot + TPM 2.0), and legacy Windows 7 (BIOS/MBR)
+- **Windows ISO downloads**: resolve current official Microsoft links for Windows 10, Windows 11, and Windows 11 Enterprise Evaluation
 - **Interactive**: Guided setup with sensible defaults
 - **Open Source**: Released under the Waqf Public License
 
@@ -70,6 +73,17 @@ This is essentially how AWS, DigitalOcean, and other cloud providers create VMs 
 | Arch/CachyOS | `libvirt virt-install qemu-img cloud-utils openssl wget curl` |
 | Debian/Ubuntu | `libvirt-daemon-system virtinst qemu-utils cloud-image-utils openssl wget curl` |
 | Fedora/Rocky | `libvirt virt-install qemu-img cloud-utils openssl wget curl` |
+
+Windows guest deployments additionally need:
+
+| Distribution | Packages |
+|-------------|----------|
+| Arch/CachyOS | `swtpm edk2-ovmf cdrtools` (or `libisoburn`) and optional `virt-viewer` |
+| Debian/Ubuntu | `swtpm ovmf genisoimage` and optional `virt-viewer` |
+| Fedora/Rocky | `swtpm edk2-ovmf genisoimage` and optional `virt-viewer` |
+
+Use `kdeploy check --windows` (and `--install`) to check or install the Windows
+deployment tools.
 
 ### Prerequisites
 
@@ -151,6 +165,12 @@ kdeploy deploy myvm 20G \
 # Destroy a VM (clean up files + SSH config)
 kdeploy destroy myvm
 
+# Windows unattended deploy from an ISO in the image library
+kdeploy deploy win11qa 80G -r 4096 -c 2
+kdeploy view win11qa          # graphical console (virt-viewer)
+kdeploy ip win11qa            # DHCP IP once installation completes
+kdeploy destroy win11qa
+
 ```
 
 ### Lab Environments
@@ -200,7 +220,8 @@ kdeploy start myvm        # Start a stopped VM
 kdeploy shutdown myvm     # ACPI graceful shutdown
 kdeploy stop myvm         # Force power-off (virsh destroy)
 kdeploy reboot myvm       # Reboot
-kdeploy console myvm      # Interactive serial console
+kdeploy console myvm      # Interactive serial console (Linux)
+kdeploy view myvm         # Graphical console via virt-viewer (Windows/Linux)
 kdeploy edit myvm         # Edit VM XML ($EDITOR)
 kdeploy ip myvm           # Show VM IP address
 kdeploy info [vm]         # Show VM info (name, state, IP)
@@ -212,8 +233,53 @@ kdeploy info [vm]         # Show VM info (name, state, IP)
 kdeploy download              # Interactive image picker
 kdeploy download --list       # List available images
 kdeploy download rocky10      # Download by key
-kdeploy download --url <url>  # Custom URL
+kdeploy download windows10    # Resolve and download official Windows 10 x64 ISO
+kdeploy download windows11 --lang ar-sa --arch x64
+kdeploy download windows11-eval
+kdeploy download --url <url>  # Custom URL (Linux image or Windows 7 ISO)
 ```
+
+### Windows guests
+
+`kdeploy deploy <name>` detects `.iso` files whose filenames identify Windows
+10, Windows 11, or Windows 7 in the image library. Put a Windows ISO there, or
+download Windows 10/11 with `kdeploy download`. kdeploy generates an
+`Autounattend.xml` answer ISO, creates the disks, and starts an unattended
+installation:
+
+| Profile | Firmware / security | Primary disk / NIC | Minimums |
+|---|---|---|---|
+| Windows 10 (`win10`) | UEFI, no TPM requirement | GPT, SATA, `e1000e` | 64G disk, 4096 MB RAM |
+| Windows 11 (`win11`) | UEFI + Secure Boot + TPM 2.0 | GPT, SATA, `e1000e` | 64G disk, 4096 MB RAM |
+| Windows 7 (`win7`) | Legacy BIOS, no Secure Boot/TPM | MBR active NTFS, IDE, `e1000e` | 20G disk, 2048 MB RAM |
+
+```bash
+kdeploy deploy win11qa 80G -r 4096 -c 2
+# choose/edit Windows username and local administrator password at the prompt
+kdeploy view win11qa     # opens virt-viewer; installation takes 10-30 minutes
+kdeploy ip win11qa       # DHCP IP after Windows networking comes up
+```
+
+Notes:
+
+- Windows deployments return after starting the installer; they do not wait for
+  SSH. Use `kdeploy view` and `kdeploy ip` while/after Windows installs.
+- Static networking (`--ip`/`--gateway`/`--dns`) and cloud-init packages are not
+  supported for Windows yet. The NIC uses DHCP.
+- The generated answer ISO (`<vm>-seed.iso`) contains the local administrator
+  password in plain text (mode 0600) and is removed by `kdeploy destroy`.
+- **Downloading Windows ISOs:** `windows10`, `windows11`, and `windows11-eval`
+  resolve current official Microsoft links at download time. Microsoft license
+  terms apply; no product key or activation is included. Windows 7 has no
+  built-in download because Microsoft no longer distributes it — supply your
+  own ISO with `--url` or place it in the image library.
+- Without a product key, Windows installs in evaluation/unactivated mode with
+  its normal limitations. You need a valid Windows license for production use.
+- Windows 7 is a best-effort legacy profile; Microsoft and current Flutter
+  desktop tooling no longer officially support it.
+
+See [`docs/windows-runbook.md`](docs/windows-runbook.md) for the full Windows
+download, deploy, verify, and troubleshooting workflow.
 
 ### Configuration
 
@@ -228,8 +294,10 @@ kdeploy --show-config         # Shortcut for config show
 ### System
 
 ```bash
-kdeploy check              # Check dependencies
+kdeploy check              # Check Linux cloud-image dependencies
 kdeploy check --install    # Check + auto-install missing packages
+kdeploy check --windows    # Check Windows deploy tools (swtpm, OVMF, ISO tool)
+kdeploy check --windows --install
 ```
 
 ### Shell completion
@@ -355,9 +423,12 @@ DEFAULT_PASSWORD=linux
 ```
 
 `DEFAULT_PASSWORD` is stored in plaintext for compatibility with the existing
-config contract. `config show` and the interactive review mask it; do not use a
-real secret unless you accept that file-permission model. Override the path with
-`--config`, or re-run the wizard with `kdeploy --reconfig`.
+config contract. It is used for the Linux cloud-init account and as the default
+Windows local-administrator password (prompted in interactive Windows deploys;
+`--product-key` is accepted on `deploy` and is never stored in config).
+`config show` and the interactive review mask secrets; do not use a real secret
+unless you accept that file-permission model. Override the path with `--config`,
+or re-run the wizard with `kdeploy --reconfig`.
 
 Resolution order for deploy values is **explicit flag > config file > built-in
 default**.
@@ -382,6 +453,14 @@ Create isolated dev environments in seconds:
 - Database servers
 - Web application stacks
 - Kubernetes nodes
+
+### Windows QA and Legacy Environments
+
+Deploy Windows 10/11 or legacy Windows 7 VMs for application testing without
+clicking through setup:
+- Evaluate desktop applications on Windows 10/11 using evaluation or unactivated media
+- Keep a legacy Windows 7 image for compatibility checks (best effort)
+- Reproduce Windows-only file-dialog, clipboard, printing, and installer behavior on Linux hosts
 
 ## How It Compares
 
@@ -432,6 +511,23 @@ sudo usermod -aG libvirt $USER
 # Log out and back in
 ```
 
+### Windows ISO Download or Install Issues
+
+- `kdeploy download windows10` / `windows11` asks Microsoft for a temporary
+  signed link. If Microsoft changes its endpoint or blocks the request, download
+  the ISO from Microsoft's page and use `kdeploy download --url <url>` or copy
+  it into the image library.
+- Windows 11 requires UEFI, Secure Boot, and TPM 2.0. Install `edk2-ovmf` and
+  `swtpm` (`kdeploy check --windows`). If `virt-install` cannot find UEFI
+  firmware, `kdeploy check --windows` reports the missing OVMF file.
+- `kdeploy view <vm>` needs `virt-viewer`. If it cannot connect, ensure your user
+  is in the `libvirt` group or run `kdeploy view` with the same privileges as
+  `virsh`.
+- If Windows stays on a setup screen, open `kdeploy view <vm>` to see it; the
+  generated `Autounattend.xml` is on `<vm>-seed.iso` in the storage path.
+- Windows 7 should use its own ISO in the image library; there is no built-in
+  download for it.
+
 ### KVM Not Available
 
 Ensure virtualization is enabled in BIOS/UEFI, then load module:
@@ -453,8 +549,9 @@ sudo modprobe kvm_amd    # for AMD CPUs
 
 | Mode | Time to First Boot | Notes |
 |------|-------------------|-------|
-| Interactive | 18-30 sec | With prompts |
-| Non-interactive (`-y`) | 14-18 sec | Fully automated |
+| Interactive | 18-30 sec | Linux cloud image, with prompts |
+| Non-interactive (`-y`) | 14-18 sec | Linux cloud image, fully automated |
+| Windows ISO unattended | 10-30 min | Installer runs unattended; use `kdeploy view` |
 | GUI (Virt-Manager) | 15-30 min | Manual install |
 
 ## Aliases Recommendation

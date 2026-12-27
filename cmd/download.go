@@ -3,6 +3,8 @@ package cmd
 import (
 	"context"
 	"fmt"
+	"io"
+	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -10,18 +12,29 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"time"
 
 	"charm.land/huh/v2"
 	"github.com/hazembook/kdeploy/internal/ui"
 	"github.com/hazembook/kdeploy/pkg/config"
 	"github.com/hazembook/kdeploy/pkg/hypervisor"
+	"github.com/hazembook/kdeploy/pkg/windows"
 	"github.com/spf13/cobra"
 )
 
 type catalogEntry struct {
-	Key  string
-	Name string
-	URL  string
+	Key            string
+	Name           string
+	URL            string
+	Windows        *windows.DownloadProduct
+	FollowRedirect bool
+}
+
+type downloadSelection struct {
+	URL            string
+	Windows        *windows.DownloadProduct
+	FollowRedirect bool
+	Key            string
 }
 
 func buildCatalog() []catalogEntry {
@@ -34,26 +47,47 @@ func buildCatalog() []catalogEntry {
 		ubuntuArch = "arm64"
 		debianArch = "arm64"
 	}
+	win10 := &windows.DownloadProduct{
+		Key:        "windows10",
+		Name:       "Windows 10 22H2 (x64 ISO)",
+		EditionIDs: []int{2618},
+		PageURL:    "https://www.microsoft.com/en-us/software-download/windows10",
+	}
+	win11 := &windows.DownloadProduct{
+		Key:        "windows11",
+		Name:       "Windows 11 (x64 ISO)",
+		EditionIDs: []int{3813, 3816},
+		PageURL:    "https://www.microsoft.com/en-us/software-download/windows11",
+	}
 	return []catalogEntry{
-		{"rocky10", "Rocky Linux 10 (latest)", fmt.Sprintf("https://dl.rockylinux.org/pub/rocky/10/images/%s/Rocky-10-GenericCloud-Base.latest.%s.qcow2", rockyArch, rockyArch)},
-		{"rocky9", "Rocky Linux 9 (latest)", fmt.Sprintf("https://dl.rockylinux.org/pub/rocky/9/images/%s/Rocky-9-GenericCloud-Base.latest.%s.qcow2", rockyArch, rockyArch)},
-		{"rocky8", "Rocky Linux 8 (latest)", fmt.Sprintf("https://dl.rockylinux.org/pub/rocky/8/images/%s/Rocky-8-GenericCloud-Base.latest.%s.qcow2", rockyArch, rockyArch)},
-		{"ubuntu2404", "Ubuntu 24.04 LTS (Noble)", fmt.Sprintf("https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-%s.img", ubuntuArch)},
-		{"ubuntu2204", "Ubuntu 22.04 LTS (Jammy)", fmt.Sprintf("https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-%s.img", ubuntuArch)},
-		{"ubuntu2004", "Ubuntu 20.04 LTS (Focal)", fmt.Sprintf("https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-%s.img", ubuntuArch)},
-		{"debian13", "Debian 13 (Trixie)", fmt.Sprintf("https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-%s.qcow2", debianArch)},
-		{"debian12", "Debian 12 (Bookworm)", fmt.Sprintf("https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-%s.qcow2", debianArch)},
-		{"debian11", "Debian 11 (Bullseye)", fmt.Sprintf("https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-%s.qcow2", debianArch)},
+		{Key: "rocky10", Name: "Rocky Linux 10 (latest)", URL: fmt.Sprintf("https://dl.rockylinux.org/pub/rocky/10/images/%s/Rocky-10-GenericCloud-Base.latest.%s.qcow2", rockyArch, rockyArch)},
+		{Key: "rocky9", Name: "Rocky Linux 9 (latest)", URL: fmt.Sprintf("https://dl.rockylinux.org/pub/rocky/9/images/%s/Rocky-9-GenericCloud-Base.latest.%s.qcow2", rockyArch, rockyArch)},
+		{Key: "rocky8", Name: "Rocky Linux 8 (latest)", URL: fmt.Sprintf("https://dl.rockylinux.org/pub/rocky/8/images/%s/Rocky-8-GenericCloud-Base.latest.%s.qcow2", rockyArch, rockyArch)},
+		{Key: "ubuntu2404", Name: "Ubuntu 24.04 LTS (Noble)", URL: fmt.Sprintf("https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-%s.img", ubuntuArch)},
+		{Key: "ubuntu2204", Name: "Ubuntu 22.04 LTS (Jammy)", URL: fmt.Sprintf("https://cloud-images.ubuntu.com/jammy/current/jammy-server-cloudimg-%s.img", ubuntuArch)},
+		{Key: "ubuntu2004", Name: "Ubuntu 20.04 LTS (Focal)", URL: fmt.Sprintf("https://cloud-images.ubuntu.com/focal/current/focal-server-cloudimg-%s.img", ubuntuArch)},
+		{Key: "debian13", Name: "Debian 13 (Trixie)", URL: fmt.Sprintf("https://cloud.debian.org/images/cloud/trixie/latest/debian-13-generic-%s.qcow2", debianArch)},
+		{Key: "debian12", Name: "Debian 12 (Bookworm)", URL: fmt.Sprintf("https://cloud.debian.org/images/cloud/bookworm/latest/debian-12-generic-%s.qcow2", debianArch)},
+		{Key: "debian11", Name: "Debian 11 (Bullseye)", URL: fmt.Sprintf("https://cloud.debian.org/images/cloud/bullseye/latest/debian-11-generic-%s.qcow2", debianArch)},
+		{Key: "windows10", Name: "Windows 10 22H2 (x64 ISO)", Windows: win10},
+		{Key: "windows11", Name: "Windows 11 (x64 ISO)", Windows: win11},
+		{Key: "windows11-eval", Name: "Windows 11 Enterprise Evaluation (ISO)", URL: "https://go.microsoft.com/fwlink/?LinkId=2382600&clcid=0x409&culture=en-us&country=us", FollowRedirect: true},
 	}
 }
 
 var downloadCmd = &cobra.Command{
 	Use:   "download [key|url]",
-	Short: "Download a cloud image",
-	Long: `Download a cloud image from the built-in catalog or a custom URL.
+	Short: "Download a cloud or Windows image",
+	Long: `Download an image from the built-in catalog or a custom URL.
 
-Available keys: rocky10, rocky9, rocky8, ubuntu2404, ubuntu2204,
+Linux cloud images: rocky10, rocky9, rocky8, ubuntu2404, ubuntu2204,
 ubuntu2004, debian13, debian12, debian11
+Windows install ISOs: windows10, windows11, windows11-eval
+  Windows 10 and 11 links are resolved from Microsoft's official download
+  service; use --lang to choose the ISO language. Windows 7 is not offered
+  for download because Microsoft no longer distributes it; supply your own
+  ISO with --url or place it in the image library.
+  Microsoft license terms apply; no product key or activation is included.
 
 Use --url to download from a custom URL, or pass a key/URL as an argument.
 Run without arguments for an interactive picker. --yes requires a key or URL.`,
@@ -62,6 +96,8 @@ Run without arguments for an interactive picker. --yes requires a key or URL.`,
 		u := ui.New()
 		listFlag, _ := cmd.Flags().GetBool("list")
 		urlFlag, _ := cmd.Flags().GetString("url")
+		lang, _ := cmd.Flags().GetString("lang")
+		arch, _ := cmd.Flags().GetString("arch")
 
 		if listFlag {
 			renderDownloadCatalog(u)
@@ -91,20 +127,25 @@ Run without arguments for an interactive picker. --yes requires a key or URL.`,
 		useSudo := hypervisor.NeedsPrivilegedPath(imgPath)
 
 		catalog := buildCatalog()
-		var rawURL string
+		var selection downloadSelection
 		switch {
 		case len(args) == 1:
-			rawURL, err = resolveDownloadArg(catalog, args[0])
+			selection, err = selectionFromArg(catalog, args[0])
 			if err != nil {
 				return err
 			}
 		case urlFlag != "":
-			rawURL = strings.TrimSpace(urlFlag)
+			selection = downloadSelection{URL: strings.TrimSpace(urlFlag)}
 		default:
-			rawURL, err = pickDownloadImage(cmd.Context(), u, catalog)
+			selection, err = pickDownloadImage(cmd.Context(), u, catalog)
 			if err != nil {
 				return err
 			}
+		}
+
+		rawURL, err := resolveDownloadSelection(cmd.Context(), selection, lang, arch)
+		if err != nil {
+			return err
 		}
 		rawURL = strings.TrimSpace(rawURL)
 
@@ -115,6 +156,9 @@ Run without arguments for an interactive picker. --yes requires a key or URL.`,
 		dest := filepath.Join(imgPath, filename)
 		if _, err := confirmDownloadOverwrite(cmd.Context(), u, dest, filename); err != nil {
 			return err
+		}
+		if selection.Windows != nil || selection.FollowRedirect {
+			fmt.Fprintln(os.Stderr, "Note: Microsoft Windows license terms apply; no product key or activation is included.")
 		}
 		if err := downloadFileWithOptions(rawURL, imgPath, useSudo); err != nil {
 			return err
@@ -142,15 +186,97 @@ func resolveDownloadArg(catalog []catalogEntry, value string) (string, error) {
 	}
 	for _, entry := range catalog {
 		if entry.Key == value {
+			if entry.Windows != nil {
+				return "", fmt.Errorf("image key %q is resolved at download time; use `kdeploy download %s`", entry.Key, entry.Key)
+			}
 			return entry.URL, nil
 		}
 	}
 	return "", fmt.Errorf("unknown image key %q; run `kdeploy download --list` to see available images", value)
 }
 
-func pickDownloadImage(ctx context.Context, u *ui.UI, catalog []catalogEntry) (string, error) {
+func lookupDownloadEntry(catalog []catalogEntry, key string) (catalogEntry, bool) {
+	for _, entry := range catalog {
+		if entry.Key == key {
+			return entry, true
+		}
+	}
+	return catalogEntry{}, false
+}
+
+func selectionFromArg(catalog []catalogEntry, value string) (downloadSelection, error) {
+	value = strings.TrimSpace(value)
+	if strings.Contains(value, "://") {
+		return downloadSelection{URL: value}, nil
+	}
+	entry, ok := lookupDownloadEntry(catalog, value)
+	if !ok {
+		return downloadSelection{}, fmt.Errorf("unknown image key %q; run `kdeploy download --list` to see available images", value)
+	}
+	return selectionFromEntry(entry), nil
+}
+
+func selectionFromEntry(entry catalogEntry) downloadSelection {
+	return downloadSelection{
+		URL:            entry.URL,
+		Windows:        entry.Windows,
+		FollowRedirect: entry.FollowRedirect,
+		Key:            entry.Key,
+	}
+}
+
+func resolveDownloadSelection(ctx context.Context, selection downloadSelection, lang, arch string) (string, error) {
+	if selection.Windows != nil {
+		result, err := windows.DefaultDownloadResolver().Resolve(ctx, *selection.Windows, lang, arch)
+		if err != nil {
+			return "", err
+		}
+		return result.URL, nil
+	}
+	if selection.FollowRedirect {
+		return resolveRedirectURL(ctx, selection.URL)
+	}
+	return strings.TrimSpace(selection.URL), nil
+}
+
+func resolveRedirectURL(ctx context.Context, rawURL string) (string, error) {
+	client := &http.Client{Timeout: 30 * time.Second}
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, strings.TrimSpace(rawURL), nil)
+	if err != nil {
+		return "", err
+	}
+	req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
+	resp, err := client.Do(req)
+	if err != nil || resp.StatusCode >= http.StatusBadRequest {
+		if resp != nil {
+			io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+		}
+		req, err = http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimSpace(rawURL), nil)
+		if err != nil {
+			return "", err
+		}
+		req.Header.Set("User-Agent", "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36")
+		req.Header.Set("Range", "bytes=0-0")
+		resp, err = client.Do(req)
+	}
+	if err != nil {
+		return "", fmt.Errorf("resolve download redirect: %w", err)
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode >= http.StatusBadRequest {
+		return "", fmt.Errorf("resolve download redirect: HTTP %d", resp.StatusCode)
+	}
+	if resp.Request == nil || resp.Request.URL == nil {
+		return "", fmt.Errorf("resolve download redirect: no final URL")
+	}
+	return resp.Request.URL.String(), nil
+}
+
+func pickDownloadImage(ctx context.Context, u *ui.UI, catalog []catalogEntry) (downloadSelection, error) {
 	if len(catalog) == 0 {
-		return "", fmt.Errorf("no catalog images available")
+		return downloadSelection{}, fmt.Errorf("no catalog images available")
 	}
 
 	choice := catalog[0].Key
@@ -166,24 +292,23 @@ func pickDownloadImage(ctx context.Context, u *ui.UI, catalog []catalogEntry) (s
 	form := huh.NewForm(
 		huh.NewGroup(
 			huh.NewSelect[string]().
-				Title("Download a cloud image").
+				Title("Download an image").
 				Description("Choose a catalog image or enter a custom URL.").
 				Options(options...).
 				Value(&choice).
-				Height(12),
+				Height(16),
 		).Title("Catalog"),
 	)
 	if err := u.RunForm(ctx, form); err != nil {
-		return "", err
+		return downloadSelection{}, err
 	}
 
 	if choice != customDownloadChoice {
-		for _, entry := range catalog {
-			if entry.Key == choice {
-				return entry.URL, nil
-			}
+		entry, ok := lookupDownloadEntry(catalog, choice)
+		if !ok {
+			return downloadSelection{}, fmt.Errorf("unknown catalog image %q", choice)
 		}
-		return "", fmt.Errorf("unknown catalog image %q", choice)
+		return selectionFromEntry(entry), nil
 	}
 
 	var rawURL string
@@ -191,7 +316,7 @@ func pickDownloadImage(ctx context.Context, u *ui.UI, catalog []catalogEntry) (s
 		huh.NewGroup(
 			huh.NewInput().
 				Title("Image URL").
-				Description("An http or https URL to a .qcow2 or .img file.").
+				Description("An http or https URL to a .qcow2, .img, or .iso file.").
 				Value(&rawURL).
 				Validate(func(value string) error {
 					_, err := imageFilenameFromURL(value)
@@ -200,9 +325,9 @@ func pickDownloadImage(ctx context.Context, u *ui.UI, catalog []catalogEntry) (s
 		),
 	)
 	if err := u.RunForm(ctx, form); err != nil {
-		return "", err
+		return downloadSelection{}, err
 	}
-	return strings.TrimSpace(rawURL), nil
+	return downloadSelection{URL: strings.TrimSpace(rawURL)}, nil
 }
 
 func confirmDownloadOverwrite(ctx context.Context, u *ui.UI, dest, filename string) (bool, error) {
@@ -314,4 +439,6 @@ func init() {
 	addImagePathFlag(downloadCmd)
 	downloadCmd.Flags().BoolP("list", "l", false, "List available images")
 	downloadCmd.Flags().String("url", "", "Download from a custom URL")
+	downloadCmd.Flags().String("lang", "en-us", "Windows ISO language code or name (default en-us)")
+	downloadCmd.Flags().String("arch", "x64", "Windows ISO architecture: x64, x86, or arm64")
 }

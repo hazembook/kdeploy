@@ -3,8 +3,11 @@ package cmd
 import (
 	"context"
 	"errors"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/hazembook/kdeploy/internal/ui"
@@ -109,12 +112,86 @@ func TestBuildCatalog(t *testing.T) {
 	}
 	seen := make(map[string]bool)
 	for _, entry := range entries {
-		if entry.Key == "" || entry.Name == "" || entry.URL == "" {
+		if entry.Key == "" || entry.Name == "" || (entry.URL == "" && entry.Windows == nil) {
 			t.Errorf("incomplete entry: %+v", entry)
 		}
 		if seen[entry.Key] {
 			t.Errorf("duplicate catalog key %q", entry.Key)
 		}
 		seen[entry.Key] = true
+	}
+	for _, want := range []string{"windows10", "windows11", "windows11-eval"} {
+		if !seen[want] {
+			t.Errorf("catalog missing %q", want)
+		}
+	}
+}
+
+func TestWindowsCatalogSelection(t *testing.T) {
+	catalog := buildCatalog()
+	selection, err := selectionFromArg(catalog, "windows10")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if selection.Windows == nil || selection.Windows.Key != "windows10" {
+		t.Fatalf("selection = %+v", selection)
+	}
+	if _, err := resolveDownloadArg(catalog, "windows10"); err == nil {
+		t.Error("resolveDownloadArg accepted dynamic Windows product")
+	}
+	eval, err := selectionFromArg(catalog, "windows11-eval")
+	if err != nil || !eval.FollowRedirect || eval.URL == "" {
+		t.Fatalf("windows11-eval selection = %+v, %v", eval, err)
+	}
+	custom, err := selectionFromArg(catalog, "https://example.com/custom.iso")
+	if err != nil || custom.URL != "https://example.com/custom.iso" {
+		t.Fatalf("custom selection = %+v, %v", custom, err)
+	}
+}
+
+func TestResolveEvalRedirectLive(t *testing.T) {
+	if os.Getenv("KDEPLOY_LIVE_WINDOWS_RESOLVE") != "1" {
+		t.Skip("set KDEPLOY_LIVE_WINDOWS_RESOLVE=1 to resolve the live Microsoft fwlink")
+	}
+	entry, ok := lookupDownloadEntry(buildCatalog(), "windows11-eval")
+	if !ok {
+		t.Fatal("catalog missing windows11-eval")
+	}
+	rawURL, err := resolveDownloadSelection(context.Background(), selectionFromEntry(entry), "en-us", "x64")
+	if err != nil {
+		t.Fatalf("resolve windows11-eval: %v", err)
+	}
+	filename, err := imageFilenameFromURL(rawURL)
+	if err != nil {
+		t.Fatalf("resolved URL has no filename (%s): %v", rawURL, err)
+	}
+	if !strings.HasSuffix(strings.ToLower(filename), ".iso") {
+		t.Errorf("resolved eval filename = %q", filename)
+	}
+	t.Logf("windows11-eval -> %s", filename)
+}
+
+func TestResolveRedirectURL(t *testing.T) {
+	var srv *httptest.Server
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/fwlink":
+			http.Redirect(w, r, srv.URL+"/Win11_Eval.iso", http.StatusFound)
+		case "/Win11_Eval.iso":
+			w.Header().Set("Content-Length", "2")
+			if r.Method != http.MethodHead {
+				_, _ = w.Write([]byte("ok"))
+			}
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+	final, err := resolveRedirectURL(context.Background(), srv.URL+"/fwlink")
+	if err != nil {
+		t.Fatalf("resolveRedirectURL: %v", err)
+	}
+	if !strings.HasSuffix(final, "/Win11_Eval.iso") {
+		t.Errorf("final URL = %q", final)
 	}
 }

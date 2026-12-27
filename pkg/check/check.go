@@ -273,6 +273,94 @@ func RequiredTools() []Result {
 	return results
 }
 
+var ovmfCandidates = []string{
+	"/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd",
+	"/usr/share/edk2/x64/OVMF_CODE.4m.fd",
+	"/usr/share/edk2/x64/OVMF_CODE.secboot.fd",
+	"/usr/share/edk2/x64/OVMF_CODE.fd",
+	"/usr/share/edk2/ovmf/OVMF_CODE.fd",
+	"/usr/share/edk2-ovmf/x64/OVMF_CODE.fd",
+	"/usr/share/ovmf/x64/OVMF_CODE.fd",
+	"/usr/share/OVMF/OVMF_CODE.fd",
+}
+
+func findOVMF(paths []string) (string, bool) {
+	for _, path := range paths {
+		if info, err := os.Stat(path); err == nil && !info.IsDir() {
+			return path, true
+		}
+	}
+	return "", false
+}
+
+// OVMF checks that UEFI firmware is installed for Windows guests.
+func OVMF() Result {
+	if path, ok := findOVMF(ovmfCandidates); ok {
+		return Result{Name: "OVMF firmware", Passed: true, Error: path}
+	}
+	return Result{Name: "OVMF firmware", Passed: false, Error: "OVMF firmware not found (install edk2-ovmf or ovmf)"}
+}
+
+func isoCreationTool() string {
+	for _, name := range []string{"xorriso", "genisoimage", "mkisofs"} {
+		if _, err := exec.LookPath(name); err == nil {
+			return name
+		}
+	}
+	return ""
+}
+
+// RequiredWindowsTools checks the tools needed for unattended Windows
+// ISO-based deployments. Linux cloud-init tools are intentionally not
+// required here.
+func RequiredWindowsTools() []Result {
+	var results []Result
+	var missing []string
+
+	addTool := func(name, command, pkg string) {
+		if _, err := exec.LookPath(command); err != nil {
+			missing = append(missing, name)
+			results = append(results, Result{
+				Name: name, Passed: false,
+				Error: fmt.Sprintf("%s not found (install %s)", command, pkg),
+			})
+			return
+		}
+		results = append(results, Result{Name: name, Passed: true})
+	}
+
+	addTool("virsh", "virsh", "libvirt")
+	addTool("virt-install", "virt-install", "virt-install")
+	addTool("qemu-img", "qemu-img", "qemu-utils / qemu-img")
+	addTool("swtpm", "swtpm", "swtpm")
+	if isoCreationTool() == "" {
+		missing = append(missing, "ISO tool")
+		results = append(results, Result{
+			Name: "ISO tool", Passed: false,
+			Error: "xorriso or genisoimage not found (install xorriso/cdrtools)",
+		})
+	} else {
+		results = append(results, Result{Name: "ISO tool", Passed: true})
+	}
+	ovmf := OVMF()
+	if ovmf.Passed {
+		results = append(results, Result{Name: "OVMF firmware", Passed: true})
+	} else {
+		missing = append(missing, "OVMF firmware")
+		results = append(results, ovmf)
+	}
+
+	if len(missing) > 0 {
+		results = append(results, Result{
+			Name: "Dependencies", Passed: false,
+			Error: fmt.Sprintf("missing: %s", strings.Join(missing, ", ")),
+		})
+	} else {
+		results = append(results, Result{Name: "Dependencies", Passed: true})
+	}
+	return results
+}
+
 func DetectDistro() string {
 	osRelease, err := os.ReadFile("/etc/os-release")
 	if err != nil {
@@ -364,8 +452,25 @@ var distroPackages = map[string]string{
 	"opensuse": "libvirt virt-install qemu-tools cloud-utils openssl wget curl",
 }
 
+var windowsDistroPackages = map[string]string{
+	"arch":     "libvirt virt-install qemu-img swtpm edk2-ovmf cdrtools",
+	"debian":   "libvirt-daemon-system virtinst qemu-utils swtpm ovmf genisoimage",
+	"ubuntu":   "libvirt-daemon-system virtinst qemu-utils swtpm ovmf genisoimage",
+	"fedora":   "libvirt virt-install qemu-img swtpm edk2-ovmf genisoimage",
+	"rocky":    "libvirt virt-install qemu-img swtpm edk2-ovmf genisoimage",
+	"opensuse": "libvirt virt-install qemu-tools swtpm ovmf mkisofs",
+}
+
 func DistroPackageList(distro string) string {
 	if pkgs, ok := distroPackages[distro]; ok {
+		return pkgs
+	}
+	return ""
+}
+
+// WindowsPackageList returns the packages needed for Windows guest deploys.
+func WindowsPackageList(distro string) string {
+	if pkgs, ok := windowsDistroPackages[distro]; ok {
 		return pkgs
 	}
 	return ""
@@ -376,7 +481,12 @@ func InstallDependencies(distro, pkgManager string) error {
 	if pkgs == "" {
 		return fmt.Errorf("no package list for distro %q", distro)
 	}
+	return InstallPackages(pkgs, pkgManager)
+}
 
+// InstallPackages installs an explicit package list with the detected package
+// manager.
+func InstallPackages(pkgs, pkgManager string) error {
 	if !strings.Contains(pkgManager, " ") {
 		return fmt.Errorf("unknown package manager format: %s", pkgManager)
 	}

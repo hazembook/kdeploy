@@ -14,6 +14,8 @@ import (
 
 const diskSpaceMinKB = 20 * 1024 * 1024 // 20GB
 
+var windowsProductKey string
+
 func netName(network string) string {
 	return strings.Split(network, ",")[0]
 }
@@ -21,8 +23,9 @@ func netName(network string) string {
 var deployCmd = &cobra.Command{
 	Use:   "deploy <vm_name> [disk_size]",
 	Short: "Deploy a new VM",
-	Long: `Creates and boots a new KVM virtual machine from a cloud image.
-VM name is required. Optional disk size (default: 20G).`,
+	Long: `Creates and boots a new KVM virtual machine from a cloud image or
+Windows installation ISO. VM name is required. Optional disk size
+(default: 20G for Linux, 64G for Windows 10/11, 20G for Windows 7).`,
 	Args: cobra.RangeArgs(1, 2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		u := ui.New()
@@ -45,6 +48,7 @@ VM name is required. Optional disk size (default: 20G).`,
 			DNS:         staticDNS,
 			ImagePath:   imagePath,
 			StoragePath: storagePath,
+			ProductKey:  windowsProductKey,
 		})
 		if err != nil {
 			return err
@@ -57,16 +61,6 @@ VM name is required. Optional disk size (default: 20G).`,
 			return fmt.Errorf("VM storage: %w", err)
 		}
 
-		keyPath, cmdSudo, err := deployPreflight(u, opts, diskSpaceMinKB)
-		if err != nil {
-			return err
-		}
-
-		existing := hypervisor.VMExists(opts.Name, cmdSudo)
-		if existing && skipConfirm {
-			u.Warn("VM %q already exists; it will be destroyed and recreated.", opts.Name)
-		}
-
 		var selected detect.ScannedImage
 		if skipConfirm {
 			selected, err = firstImage(opts.ImagePath)
@@ -77,14 +71,55 @@ VM name is required. Optional disk size (default: 20G).`,
 			return err
 		}
 
+		beforeDefaults := opts
+		opts = applyWindowsDefaults(opts, selected.OS)
+		warnWindowsDefaults(u, beforeDefaults, opts)
+		if err := validateDeployOptionsForImage(opts, selected); err != nil {
+			return err
+		}
+
+		var keyPath string
+		var cmdSudo bool
+		preflightWindows := selected.OS.IsWindows()
+		if preflightWindows {
+			cmdSudo, err = windowsDeployPreflight(u, opts, diskSpaceMinKB)
+		} else {
+			keyPath, cmdSudo, err = deployPreflight(u, opts, diskSpaceMinKB)
+		}
+		if err != nil {
+			return err
+		}
+
+		existing := hypervisor.VMExists(opts.Name, cmdSudo)
+		if existing && skipConfirm {
+			u.Warn("VM %q already exists; it will be destroyed and recreated.", opts.Name)
+		}
+
 		if !skipConfirm {
-			opts, err = promptResources(cmd.Context(), u, opts)
+			opts, err = promptResources(cmd.Context(), u, opts, selected)
 			if err != nil {
 				return err
 			}
 			opts, selected, err = reviewDeploy(cmd.Context(), u, opts, selected, existing)
 			if err != nil {
 				return err
+			}
+			beforeDefaults = opts
+			opts = applyWindowsDefaults(opts, selected.OS)
+			warnWindowsDefaults(u, beforeDefaults, opts)
+			if err := validateDeployOptionsForImage(opts, selected); err != nil {
+				return err
+			}
+			if selected.OS.IsWindows() != preflightWindows {
+				if selected.OS.IsWindows() {
+					cmdSudo, err = windowsDeployPreflight(u, opts, diskSpaceMinKB)
+					keyPath = ""
+				} else {
+					keyPath, cmdSudo, err = deployPreflight(u, opts, diskSpaceMinKB)
+				}
+				if err != nil {
+					return err
+				}
 			}
 		}
 
@@ -115,6 +150,7 @@ func init() {
 	addImagePathFlag(deployCmd)
 	addStoragePathFlag(deployCmd)
 	deployCmd.Flags().StringArrayVar(&extraDisks, "disk", nil, "Extra data disk size (repeatable, e.g. 5G)")
+	deployCmd.Flags().StringVar(&windowsProductKey, "product-key", "", "Optional Windows product key (not stored in config)")
 	deployCmd.Flags().StringVar(&staticIP, "ip", "", "Static IPv4 CIDR for the primary NIC (e.g. 192.168.0.110/24)")
 	deployCmd.Flags().StringVar(&staticGW, "gateway", "", "Default gateway for a static primary NIC")
 	deployCmd.Flags().StringSliceVar(&staticDNS, "dns", nil, "DNS servers for a static primary NIC")

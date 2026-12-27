@@ -70,6 +70,50 @@ func TestDistroPackageList(t *testing.T) {
 	}
 }
 
+func TestFindOVMF(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "OVMF_CODE.fd")
+	if err := os.WriteFile(path, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := findOVMF([]string{filepath.Join(dir, "missing"), path}); !ok || got != path {
+		t.Errorf("findOVMF = %q, %v", got, ok)
+	}
+	if _, ok := findOVMF([]string{filepath.Join(dir, "missing")}); ok {
+		t.Error("findOVMF found a missing file")
+	}
+}
+
+func TestWindowsPackageList(t *testing.T) {
+	for _, d := range []string{"arch", "debian", "ubuntu", "fedora", "rocky", "opensuse"} {
+		pkgs := WindowsPackageList(d)
+		if pkgs == "" {
+			t.Errorf("expected Windows packages for distro %q", d)
+		}
+		for _, want := range []string{"swtpm"} {
+			if !strings.Contains(pkgs, want) {
+				t.Errorf("Windows package list for %s missing %q: %s", d, want, pkgs)
+			}
+		}
+	}
+	if got := WindowsPackageList("unknown"); got != "" {
+		t.Errorf("unknown distro packages = %q", got)
+	}
+}
+
+func TestRequiredWindowsTools(t *testing.T) {
+	results := RequiredWindowsTools()
+	names := map[string]bool{}
+	for _, r := range results {
+		names[r.Name] = true
+	}
+	for _, want := range []string{"virsh", "virt-install", "qemu-img", "swtpm", "ISO tool", "OVMF firmware", "Dependencies"} {
+		if !names[want] {
+			t.Errorf("RequiredWindowsTools missing %q: %+v", want, results)
+		}
+	}
+}
+
 func TestRequiredTools(t *testing.T) {
 	results := RequiredTools()
 	// We expect at least some tools to exist on the test system

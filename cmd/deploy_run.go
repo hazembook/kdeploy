@@ -17,15 +17,10 @@ import (
 	"github.com/hazembook/kdeploy/pkg/iso"
 	"github.com/hazembook/kdeploy/pkg/ssh"
 	"github.com/hazembook/kdeploy/pkg/storage"
+	"github.com/hazembook/kdeploy/pkg/windows"
 )
 
-// deployPreflight runs the full KVM/libvirt/disk/network/SSH preflight used by
-// deploy (unlike the tool-focused `check` command).
-func deployPreflight(u *ui.UI, opts DeployOptions, minDiskKB uint64) (keyPath string, cmdSudo bool, err error) {
-	cmdSudo = hypervisor.NeedsSudo()
-	u.Section("Pre-flight checks")
-
-	results := append(check.All(opts.StoragePath, minDiskKB), check.RequiredTools()...)
+func renderPreflightResults(u *ui.UI, results []check.Result) error {
 	var failures []string
 	for _, result := range results {
 		if result.Passed {
@@ -40,15 +35,12 @@ func deployPreflight(u *ui.UI, opts DeployOptions, minDiskKB uint64) (keyPath st
 		failures = append(failures, fmt.Sprintf("%s: %s", result.Name, detail))
 	}
 	if len(failures) > 0 {
-		return "", cmdSudo, fmt.Errorf("pre-flight check failed: %s", strings.Join(failures, "; "))
+		return fmt.Errorf("pre-flight check failed: %s", strings.Join(failures, "; "))
 	}
+	return nil
+}
 
-	keyPath, err = check.EnsureSSHKey()
-	if err != nil {
-		return "", cmdSudo, fmt.Errorf("ssh key: %w", err)
-	}
-	u.Success("SSH key (%s)", keyPath)
-
+func networkPreflight(u *ui.UI, opts DeployOptions, cmdSudo bool) error {
 	netResult := check.DefaultNetwork(cmdSudo)
 	if netResult.Passed {
 		u.Success("Default network active")
@@ -59,7 +51,7 @@ func deployPreflight(u *ui.UI, opts DeployOptions, minDiskKB uint64) (keyPath st
 		}
 		u.Status("%s; starting it", reason)
 		if err := check.EnsureDefaultNetwork(cmdSudo); err != nil {
-			return "", cmdSudo, fmt.Errorf("default network: %w", err)
+			return fmt.Errorf("default network: %w", err)
 		}
 		u.Success("Default network ready")
 	}
@@ -74,13 +66,83 @@ func deployPreflight(u *ui.UI, opts DeployOptions, minDiskKB uint64) (keyPath st
 			u.Warn("Firewall rule for bridge %s: %v", bridgeName, err)
 		}
 	}
+	return nil
+}
+
+// deployPreflight runs the full KVM/libvirt/disk/network/SSH preflight used by
+// deploy (unlike the tool-focused `check` command).
+func deployPreflight(u *ui.UI, opts DeployOptions, minDiskKB uint64) (keyPath string, cmdSudo bool, err error) {
+	cmdSudo = hypervisor.NeedsSudo()
+	u.Section("Pre-flight checks")
+
+	results := append(check.All(opts.StoragePath, minDiskKB), check.RequiredTools()...)
+	if err := renderPreflightResults(u, results); err != nil {
+		return "", cmdSudo, err
+	}
+
+	keyPath, err = check.EnsureSSHKey()
+	if err != nil {
+		return "", cmdSudo, fmt.Errorf("ssh key: %w", err)
+	}
+	u.Success("SSH key (%s)", keyPath)
+
+	if err := networkPreflight(u, opts, cmdSudo); err != nil {
+		return "", cmdSudo, err
+	}
 
 	return keyPath, cmdSudo, nil
+}
+
+// windowsDeployPreflight skips cloud-init, OpenSSL and SSH key checks while
+// requiring the UEFI/TPM/ISO tools for Windows installs.
+func windowsDeployPreflight(u *ui.UI, opts DeployOptions, minDiskKB uint64) (cmdSudo bool, err error) {
+	cmdSudo = hypervisor.NeedsSudo()
+	u.Section("Windows pre-flight checks")
+
+	results := append(check.All(opts.StoragePath, minDiskKB), check.RequiredWindowsTools()...)
+	if err := renderPreflightResults(u, results); err != nil {
+		return cmdSudo, err
+	}
+	if err := networkPreflight(u, opts, cmdSudo); err != nil {
+		return cmdSudo, err
+	}
+	return cmdSudo, nil
+}
+
+func removeExistingVM(u *ui.UI, name, storagePath string, cmdSudo bool) error {
+	if !hypervisor.VMExists(name, cmdSudo) {
+		return nil
+	}
+	u.Status("Replacing existing VM %q", name)
+	if err := hypervisor.Destroy(name, cmdSudo); err != nil {
+		return fmt.Errorf("replace existing VM: %w", err)
+	}
+	if hypervisor.VMExists(name, cmdSudo) {
+		return fmt.Errorf("VM %q still exists after virsh undefine", name)
+	}
+	paths := append([]string{
+		filepath.Join(storagePath, name+".qcow2"),
+		filepath.Join(storagePath, name+"-seed.iso"),
+	}, dataDiskPaths(storagePath, name)...)
+	for _, path := range paths {
+		if err := sudoRemove(path); err != nil {
+			return err
+		}
+	}
+	if includeDir, err := ssh.IncludeDir(); err == nil {
+		if err := ssh.RemoveHostConfig(name, includeDir); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // executeDeploy is the destructive half of deploy. It is called only after the
 // interactive review (or directly with --yes).
 func executeDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, image detect.ScannedImage, keyPath string) error {
+	if image.OS.IsWindows() {
+		return executeWindowsDeploy(ctx, u, opts, image)
+	}
 	cmdSudo := hypervisor.NeedsSudo()
 	fileSudo := hypervisor.NeedsPrivilegedPath(opts.StoragePath)
 
@@ -91,28 +153,8 @@ func executeDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, image dete
 		}
 	}()
 
-	if hypervisor.VMExists(opts.Name, cmdSudo) {
-		u.Status("Replacing existing VM %q", opts.Name)
-		if err := hypervisor.Destroy(opts.Name, cmdSudo); err != nil {
-			return fmt.Errorf("replace existing VM: %w", err)
-		}
-		if hypervisor.VMExists(opts.Name, cmdSudo) {
-			return fmt.Errorf("VM %q still exists after virsh undefine", opts.Name)
-		}
-		paths := append([]string{
-			filepath.Join(opts.StoragePath, opts.Name+".qcow2"),
-			filepath.Join(opts.StoragePath, opts.Name+"-seed.iso"),
-		}, dataDiskPaths(opts.StoragePath, opts.Name)...)
-		for _, path := range paths {
-			if err := sudoRemove(path); err != nil {
-				return err
-			}
-		}
-		if includeDir, err := ssh.IncludeDir(); err == nil {
-			if err := ssh.RemoveHostConfig(opts.Name, includeDir); err != nil {
-				return err
-			}
-		}
+	if err := removeExistingVM(u, opts.Name, opts.StoragePath, cmdSudo); err != nil {
+		return err
 	}
 
 	hash, err := iso.HashPassword(opts.Password)
@@ -240,6 +282,124 @@ func executeDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, image dete
 	u.Println("        ssh " + opts.Name + "-root")
 	u.Println("")
 	u.Println("Next: kdeploy info " + opts.Name + " · kdeploy console " + opts.Name)
+	return nil
+}
+
+func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, image detect.ScannedImage) error {
+	version, err := windowsVersionForImage(image)
+	if err != nil {
+		return err
+	}
+	cfg, err := windows.NewConfig(version, opts.Name, opts.WindowsUser, opts.Password, opts.ProductKey)
+	if err != nil {
+		return err
+	}
+	answerXML, err := windows.RenderUnattend(cfg)
+	if err != nil {
+		return err
+	}
+
+	cmdSudo := hypervisor.NeedsSudo()
+	fileSudo := hypervisor.NeedsPrivilegedPath(opts.StoragePath)
+
+	if err := removeExistingVM(u, opts.Name, opts.StoragePath, cmdSudo); err != nil {
+		return err
+	}
+
+	var cleanupFiles []string
+	defer func() {
+		for _, file := range cleanupFiles {
+			sudoRemove(file)
+		}
+	}()
+
+	u.Section(fmt.Sprintf("Creating Windows VM %q", opts.Name))
+	answerPath := filepath.Join(opts.StoragePath, opts.Name+"-seed.iso")
+	cleanupFiles = append(cleanupFiles, answerPath)
+	if err := u.Spin(ctx, "Unattended answer ISO", func(context.Context) error {
+		return windows.GenerateAnswerISO(answerXML, answerPath, fileSudo)
+	}); err != nil {
+		return fmt.Errorf("Windows answer ISO: %w", err)
+	}
+	u.Success("Unattended answer ISO")
+
+	diskPath := filepath.Join(opts.StoragePath, opts.Name+".qcow2")
+	cleanupFiles = append(cleanupFiles, diskPath)
+	if err := u.Spin(ctx, fmt.Sprintf("Disk (%s)", opts.Size), func(context.Context) error {
+		return storage.CreateDisk(diskPath, opts.Size, fileSudo)
+	}); err != nil {
+		return fmt.Errorf("primary disk: %w", err)
+	}
+	u.Success("Disk (%s)", opts.Size)
+
+	diskBus := "sata"
+	machine := "q35"
+	if version == windows.Version7 {
+		diskBus = "ide"
+		machine = ""
+	}
+
+	dataPaths := make([]string, 0, len(opts.ExtraDisks))
+	for i, size := range opts.ExtraDisks {
+		path := filepath.Join(opts.StoragePath, fmt.Sprintf("%s-data%d.qcow2", opts.Name, i+1))
+		cleanupFiles = append(cleanupFiles, path)
+		label := fmt.Sprintf("Data disk %d (%s)", i+1, size)
+		if err := u.Spin(ctx, label, func(context.Context) error {
+			return storage.CreateDataDisk(path, size, fileSudo)
+		}); err != nil {
+			return fmt.Errorf("data disk %d: %w", i+1, err)
+		}
+		u.Success("%s", label)
+		dataPaths = append(dataPaths, path)
+	}
+
+	disks := []hypervisor.DiskSpec{{Path: diskPath, Format: "qcow2", Bus: diskBus}}
+	for _, path := range dataPaths {
+		disks = append(disks, hypervisor.DiskSpec{Path: path, Format: "qcow2", Bus: diskBus})
+	}
+	disks = append(disks,
+		hypervisor.DiskSpec{Path: image.Path, Device: "cdrom"},
+		hypervisor.DiskSpec{Path: answerPath, Device: "cdrom"},
+	)
+
+	nics := buildNICs(opts)
+	for i := range nics {
+		nics[i].Model = "e1000e"
+	}
+
+	vmCfg := &hypervisor.VMConfig{
+		Name:       opts.Name,
+		RAM:        opts.RAM,
+		CPUs:       opts.CPUs,
+		Disks:      disks,
+		NICs:       nics,
+		OSVariant:  string(version),
+		Machine:    machine,
+		UEFI:       version.IsUEFI(),
+		SecureBoot: version.RequiresSecureBoot(),
+		Graphics:   "vnc,listen=127.0.0.1",
+		BootOrder:  []string{"hd", "cdrom"},
+		NoImport:   true,
+		NoSerial:   true,
+	}
+	if version.RequiresTPM() {
+		vmCfg.TPMVersion = "2.0"
+	}
+	if err := u.Spin(ctx, "VM defined and booted", func(context.Context) error {
+		return hypervisor.Deploy(vmCfg, cmdSudo)
+	}); err != nil {
+		return fmt.Errorf("deploy: %w", err)
+	}
+	u.Success("VM defined and booted")
+
+	cleanupFiles = nil
+
+	u.Println("")
+	u.Heading("Windows installation started")
+	u.KV("Name", opts.Name, "Image", image.Filename, "User", cfg.Username, "Console", "kdeploy view "+opts.Name)
+	u.Println("Windows installation runs unattended and can take 10-30 minutes.")
+	u.Println("Open the graphical console with `kdeploy view " + opts.Name + "`; run `kdeploy ip " + opts.Name + "` once Windows is up.")
+	u.Println("The answer ISO contains the local administrator password; it is kept with the VM and removed by `kdeploy destroy`.")
 	return nil
 }
 

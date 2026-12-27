@@ -41,6 +41,11 @@ func CreateOverlay(backingPath, overlayPath, size, backingFmt string, useSudo bo
 
 // CreateDataDisk creates a standalone qcow2 data disk.
 func CreateDataDisk(path, size string, useSudo bool) error {
+	return CreateDisk(path, size, useSudo)
+}
+
+// CreateDisk creates an empty standalone qcow2 disk.
+func CreateDisk(path, size string, useSudo bool) error {
 	args := []string{"qemu-img", "create", "-f", "qcow2", path, size}
 	cmd := exec.Command(args[0], args[1:]...)
 	if useSudo {
@@ -48,7 +53,7 @@ func CreateDataDisk(path, size string, useSudo bool) error {
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		return fmt.Errorf("qemu-img create data disk: %w\n%s", err, out)
+		return fmt.Errorf("qemu-img create disk: %w\n%s", err, out)
 	}
 	return nil
 }
