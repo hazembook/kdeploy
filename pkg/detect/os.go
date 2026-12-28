@@ -34,6 +34,13 @@ func DetectOS(filename string) ImageInfo {
 	switch {
 	case strings.Contains(compact, "win11") || strings.Contains(compact, "windows11"):
 		return windowsInfo("win11", "11")
+	case strings.Contains(compact, "cliententerpriseeval") &&
+		(strings.Contains(compact, "26300") || strings.Contains(compact, "26200") ||
+			strings.Contains(compact, "26100") || strings.Contains(compact, "26h2") ||
+			strings.Contains(compact, "26h1")):
+		// kdeploy download windows11-eval saves Microsoft's original
+		// <build>.<version>_..._CLIENTENTERPRISEEVAL_... ISO filename.
+		return windowsInfo("win11", "11")
 	case strings.Contains(compact, "win10") || strings.Contains(compact, "windows10"):
 		return windowsInfo("win10", "10")
 	case strings.Contains(compact, "win7") || strings.Contains(compact, "windows7"):

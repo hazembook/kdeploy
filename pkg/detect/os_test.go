@@ -18,6 +18,7 @@ func TestDetectOS(t *testing.T) {
 		{"Win10_22H2_English_x64v1.iso", "win10"},
 		{"en-us_windows_10_consumer_editions_version_22h2_x64_dvd.iso", "win10"},
 		{"WIN11_26H2_English_x64.iso", "win11"},
+		{"26300.9457.260913-1737.26h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso", "win11"},
 		{"windows-11-enterprise-eval.iso", "win11"},
 		{"Win7_Ultimate_SP1_x64.iso", "win7"},
 	}
