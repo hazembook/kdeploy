@@ -287,10 +287,26 @@ func VMConsole(name string, useSudo bool) error {
 	return nil
 }
 
+// DomainHasSpice reports whether a VM's XML defines SPICE graphics.
+func DomainHasSpice(name string, useSudo bool) bool {
+	args := []string{"dumpxml", name}
+	if useSudo {
+		args = append([]string{"sudo"}, append([]string{"virsh"}, args...)...)
+	} else {
+		args = append([]string{"virsh"}, args...)
+	}
+	out, err := exec.Command(args[0], args[1:]...).Output()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(out), "<graphics type='spice'") ||
+		strings.Contains(string(out), `<graphics type="spice"`)
+}
+
 // VMView opens the guest graphical display with virt-viewer.
 func VMView(name string, useSudo bool, sharedDir string) error {
 	args := []string{"virt-viewer", "--connect", "qemu:///system"}
-	if sharedDir != "" {
+	if sharedDir != "" && DomainHasSpice(name, useSudo) {
 		args = append(args, "--spice-shared-dir="+sharedDir)
 	}
 	args = append(args, name)

@@ -12,6 +12,7 @@ import (
 
 	"github.com/hazembook/kdeploy/internal/ui"
 	"github.com/hazembook/kdeploy/pkg/check"
+	"github.com/hazembook/kdeploy/pkg/config"
 	"github.com/hazembook/kdeploy/pkg/detect"
 	"github.com/hazembook/kdeploy/pkg/hypervisor"
 	"github.com/hazembook/kdeploy/pkg/iso"
@@ -341,14 +342,32 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 	}()
 
 	u.Section(fmt.Sprintf("Creating Windows VM %q", opts.Name))
+	var answerFiles []string
+	shareCfg, err := config.Load(effectiveConfigPath())
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	spiceExe, err := windows.EnsureSpiceGuestTools(windows.SpiceToolsOptions{
+		ExtraDirs: []string{filepath.Join(shareCfg.ShareDir, "payload")},
+	})
+	if err != nil {
+		u.Warn("SPICE guest tools unavailable (%v); clipboard and shared folder will need manual installation", err)
+	} else {
+		scriptPath := filepath.Join(os.TempDir(), windows.SpiceInstallScriptName)
+		if err := os.WriteFile(scriptPath, []byte(windows.SpiceInstallScript), 0o644); err != nil {
+			return fmt.Errorf("write SPICE install script: %w", err)
+		}
+		defer os.Remove(scriptPath)
+		answerFiles = []string{spiceExe, scriptPath}
+	}
 	answerPath := filepath.Join(opts.StoragePath, opts.Name+"-seed.iso")
 	cleanupFiles = append(cleanupFiles, answerPath)
-	if err := u.Spin(ctx, "Unattended answer ISO", func(context.Context) error {
-		return windows.GenerateAnswerISO(answerXML, answerPath, fileSudo)
+	if err := u.Spin(ctx, "Unattended answer ISO (with SPICE guest tools)", func(context.Context) error {
+		return windows.GenerateAnswerISO(answerXML, answerPath, fileSudo, answerFiles...)
 	}); err != nil {
 		return fmt.Errorf("Windows answer ISO: %w", err)
 	}
-	u.Success("Unattended answer ISO")
+	u.Success("Unattended answer ISO (with SPICE guest tools)")
 
 	diskPath := filepath.Join(opts.StoragePath, opts.Name+".qcow2")
 	cleanupFiles = append(cleanupFiles, diskPath)

@@ -278,6 +278,22 @@ func productKeyXML(cfg Config) string {
               </ProductKey>`, esc(cfg.ProductKey))
 }
 
+// spiceFirstLogonCommand locates the answer ISO's install-spice-tools.ps1 on
+// any CD-ROM drive and runs it on first logon, so SPICE clipboard and WebDAV
+// folder sharing work automatically with no manual guest steps.
+const spiceFirstLogonCommand = `powershell -NoProfile -ExecutionPolicy Bypass -Command "$cd = [IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'CDRom' } | ForEach-Object { $_.Name }; $s = Get-ChildItem $cd -Filter install-spice-tools.ps1 -ErrorAction SilentlyContinue | Select-Object -First 1; if ($s) { & $s.FullName }"`
+
+func firstLogonCommandsXML() string {
+	return fmt.Sprintf(`
+      <FirstLogonCommands>
+        <SynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Description>Install SPICE guest tools (clipboard and shared folder)</Description>
+          <CommandLine>%s</CommandLine>
+        </SynchronousCommand>
+      </FirstLogonCommands>`, esc(spiceFirstLogonCommand))
+}
+
 func renderModern(cfg Config) string {
 	locale := esc(cfg.Locale)
 	user := esc(cfg.Username)
@@ -390,7 +406,7 @@ func renderModern(cfg Config) string {
             <DisplayName>%s</DisplayName>
           </LocalAccount>
         </LocalAccounts>
-      </UserAccounts>
+      </UserAccounts>%s
     </component>
   </settings>
 </unattend>
@@ -398,7 +414,8 @@ func renderModern(cfg Config) string {
 		installFromXML(cfg), user, productKeyXML(cfg),
 		computer,
 		locale, locale, locale, locale,
-		password, user, user)
+		password, user, user,
+		firstLogonCommandsXML())
 }
 
 func renderLegacy(cfg Config) string {
@@ -489,7 +506,7 @@ func renderLegacy(cfg Config) string {
             <DisplayName>%s</DisplayName>
           </LocalAccount>
         </LocalAccounts>
-      </UserAccounts>
+      </UserAccounts>%s
     </component>
   </settings>
 </unattend>
@@ -497,5 +514,6 @@ func renderLegacy(cfg Config) string {
 		installFromXML(cfg), user, productKeyXML(cfg),
 		computer,
 		locale, locale, locale, locale,
-		password, user, user)
+		password, user, user,
+		firstLogonCommandsXML())
 }

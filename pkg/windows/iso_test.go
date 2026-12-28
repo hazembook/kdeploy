@@ -3,6 +3,7 @@ package windows
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -12,7 +13,11 @@ func TestGenerateAnswerISO(t *testing.T) {
 	}
 	out := filepath.Join(t.TempDir(), "answer.iso")
 	xmlData := []byte(`<?xml version="1.0"?><unattend/>`)
-	if err := GenerateAnswerISO(xmlData, out, false); err != nil {
+	extra := filepath.Join(t.TempDir(), SpiceGuestToolsName)
+	if err := os.WriteFile(extra, []byte("MZ"+strings.Repeat("x", 1<<16)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := GenerateAnswerISO(xmlData, out, false, extra); err != nil {
 		t.Fatalf("GenerateAnswerISO: %v", err)
 	}
 	info, err := os.Stat(out)

@@ -16,6 +16,9 @@ func TestDefaultConfig(t *testing.T) {
 	if cfg.StoragePath == "" {
 		t.Fatal("expected non-empty StoragePath")
 	}
+	if cfg.ShareDir != filepath.Join(os.Getenv("HOME"), "vm-share") && !strings.HasSuffix(cfg.ShareDir, "/vm-share") {
+		t.Fatalf("expected default ShareDir under home/vm-share, got %q", cfg.ShareDir)
+	}
 	if cfg.DefaultPass != "linux" {
 		t.Fatalf("expected default pass 'linux', got %q", cfg.DefaultPass)
 	}
@@ -28,6 +31,7 @@ func TestSaveAndLoad(t *testing.T) {
 	cfg := &Config{
 		ImagePath:   "/custom/images",
 		StoragePath: "/custom/storage",
+		ShareDir:    "/custom/share",
 		DefaultSize: "50G",
 		DefaultRAM:  "4096",
 		DefaultCPUs: "4",
@@ -37,11 +41,12 @@ func TestSaveAndLoad(t *testing.T) {
 	content := fmt.Sprintf(`# kdeploy configuration
 IMAGE_PATH=%s
 STORAGE_PATH=%s
+SHARE_DIR=%s
 DEFAULT_VM_SIZE=%s
 DEFAULT_RAM=%s
 DEFAULT_CPUS=%s
 DEFAULT_PASSWORD=%s
-`, cfg.ImagePath, cfg.StoragePath, cfg.DefaultSize,
+`, cfg.ImagePath, cfg.StoragePath, cfg.ShareDir, cfg.DefaultSize,
 		cfg.DefaultRAM, cfg.DefaultCPUs, cfg.DefaultPass)
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatalf("write: %v", err)
@@ -57,6 +62,9 @@ DEFAULT_PASSWORD=%s
 	}
 	if loaded.StoragePath != cfg.StoragePath {
 		t.Errorf("StoragePath: got %q, want %q", loaded.StoragePath, cfg.StoragePath)
+	}
+	if loaded.ShareDir != cfg.ShareDir {
+		t.Errorf("ShareDir: got %q, want %q", loaded.ShareDir, cfg.ShareDir)
 	}
 	if loaded.DefaultSize != cfg.DefaultSize {
 		t.Errorf("DefaultSize: got %q, want %q", loaded.DefaultSize, cfg.DefaultSize)
@@ -182,6 +190,7 @@ func TestSaveToAndLoadRoundTrip(t *testing.T) {
 	cfg := &Config{
 		ImagePath:   "/custom/images",
 		StoragePath: "/custom/storage",
+		ShareDir:    "/custom/share",
 		DefaultSize: "50G",
 		DefaultRAM:  "4096",
 		DefaultCPUs: "4",
@@ -203,7 +212,7 @@ func TestLoadExpandsPaths(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	path := filepath.Join(t.TempDir(), "kdeploy.conf")
-	content := "IMAGE_PATH=~/images\nSTORAGE_PATH=~/storage\n"
+	content := "IMAGE_PATH=~/images\nSTORAGE_PATH=~/storage\nSHARE_DIR=~/vm-share\n"
 	if err := os.WriteFile(path, []byte(content), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -216,6 +225,9 @@ func TestLoadExpandsPaths(t *testing.T) {
 	}
 	if loaded.StoragePath != filepath.Join(home, "storage") {
 		t.Fatalf("StoragePath = %q", loaded.StoragePath)
+	}
+	if loaded.ShareDir != filepath.Join(home, "vm-share") {
+		t.Fatalf("ShareDir = %q", loaded.ShareDir)
 	}
 }
 
