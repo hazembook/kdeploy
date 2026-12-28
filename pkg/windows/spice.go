@@ -22,19 +22,45 @@ const (
 )
 
 // SpiceInstallScript runs silently on first logon to install clipboard and
-// WebDAV folder-sharing support with no manual steps in the guest.
+// WebDAV folder-sharing support with no manual guest steps. It prefers the
+// official winget MSI packages (hash-verified, truly silent) when online and
+// falls back to the embedded spice-guest-tools installer offline.
 const SpiceInstallScript = `$ErrorActionPreference = 'Continue'
-$src = Join-Path $PSScriptRoot 'spice-guest-tools-latest.exe'
-if (-not (Test-Path -LiteralPath $src)) { exit 0 }
-$dest = Join-Path $env:TEMP 'spice-guest-tools-latest.exe'
-Copy-Item -LiteralPath $src -Destination $dest -Force
-try { Unblock-File -LiteralPath $dest -ErrorAction Stop } catch { }
-$p = Start-Process -FilePath $dest -ArgumentList '/S' -Wait -PassThru
+$log = Join-Path $env:TEMP 'kdeploy-spice-install.log'
+function Install-WingetPackage([string]$Id) {
+  if (-not (Get-Command -Name 'winget.exe' -ErrorAction SilentlyContinue)) { return $false }
+  $args = @('install', '-e', '--id', $Id, '--silent',
+            '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
+  $p = Start-Process -FilePath 'winget.exe' -ArgumentList $args -Wait -PassThru -NoNewWindow
+  if ($p.ExitCode -ne 0) {
+    Add-Content -Path $log -Value "winget $Id exit code: $($p.ExitCode)"
+    return $false
+  }
+  return $true
+}
+
+$vdagent = Get-Service -Name 'vdagent' -ErrorAction SilentlyContinue
+$webdav = Get-Service -Name 'spice-webdavd' -ErrorAction SilentlyContinue
+if (-not $vdagent -and (Install-WingetPackage 'Spice.VDAgent')) {
+  $vdagent = Get-Service -Name 'vdagent' -ErrorAction SilentlyContinue
+}
+if (-not $vdagent) {
+  $src = Join-Path $PSScriptRoot 'spice-guest-tools-latest.exe'
+  if (Test-Path -LiteralPath $src) {
+    $dest = Join-Path $env:TEMP 'spice-guest-tools-latest.exe'
+    Copy-Item -LiteralPath $src -Destination $dest -Force
+    try { Unblock-File -LiteralPath $dest -ErrorAction Stop } catch { }
+    $p = Start-Process -FilePath $dest -ArgumentList '/S' -Wait -PassThru
+    if ($p.ExitCode -ne 0) {
+      Add-Content -Path $log -Value "spice-guest-tools exit code: $($p.ExitCode)"
+    }
+  }
+}
+if (-not $webdav) {
+  Install-WingetPackage 'Spice.SpiceWebDAVd' | Out-Null
+}
 Start-Service -Name vdagent -ErrorAction SilentlyContinue
 Start-Service -Name spice-webdavd -ErrorAction SilentlyContinue
-if ($p.ExitCode -ne 0) {
-  Add-Content -Path (Join-Path $env:TEMP 'kdeploy-spice-install.log') -Value "spice-guest-tools exit code: $($p.ExitCode)"
-}
 `
 
 // SpiceToolsOptions configures where to find or download the guest tools.
