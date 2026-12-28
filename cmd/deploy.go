@@ -14,7 +14,10 @@ import (
 
 const diskSpaceMinKB = 20 * 1024 * 1024 // 20GB
 
-var windowsProductKey string
+var (
+	windowsProductKey string
+	deployProfile     string
+)
 
 func netName(network string) string {
 	return strings.Split(network, ",")[0]
@@ -53,6 +56,10 @@ Windows installation ISO. VM name is required. Optional disk size
 		if err != nil {
 			return err
 		}
+		opts, err = applyDeployProfile(cmd, args, opts, deployProfile)
+		if err != nil {
+			return err
+		}
 
 		if err := ensureDir(opts.ImagePath); err != nil {
 			return fmt.Errorf("image library: %w", err)
@@ -63,7 +70,7 @@ Windows installation ISO. VM name is required. Optional disk size
 
 		var selected detect.ScannedImage
 		if skipConfirm {
-			selected, err = firstImage(opts.ImagePath)
+			selected, err = imageByHint(opts.ImagePath, opts.ImageHint)
 		} else {
 			selected, err = selectImage(cmd.Context(), u, opts.ImagePath)
 		}
@@ -150,6 +157,7 @@ func init() {
 	addImagePathFlag(deployCmd)
 	addStoragePathFlag(deployCmd)
 	deployCmd.Flags().StringArrayVar(&extraDisks, "disk", nil, "Extra data disk size (repeatable, e.g. 5G)")
+	deployCmd.Flags().StringVar(&deployProfile, "profile", "", "Deploy profile name (`kdeploy profile list`)")
 	deployCmd.Flags().StringVar(&windowsProductKey, "product-key", "", "Optional Windows product key (not stored in config)")
 	deployCmd.Flags().StringVar(&staticIP, "ip", "", "Static IPv4 CIDR for the primary NIC (e.g. 192.168.0.110/24)")
 	deployCmd.Flags().StringVar(&staticGW, "gateway", "", "Default gateway for a static primary NIC")

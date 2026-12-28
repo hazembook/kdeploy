@@ -35,7 +35,9 @@ type DeployFlagValues struct {
 type DeployOptions struct {
 	Name        string
 	ImagePath   string
+	ImageHint   string
 	StoragePath string
+	ShareDir    string
 	Size        string
 	RAM         string
 	CPUs        string
