@@ -283,6 +283,10 @@ func productKeyXML(cfg Config) string {
 // folder sharing work automatically with no manual guest steps.
 const spiceFirstLogonCommand = `powershell -NoProfile -ExecutionPolicy Bypass -Command "$cd = [IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'CDRom' } | ForEach-Object { $_.Name }; $s = Get-ChildItem $cd -Filter install-spice-tools.ps1 -ErrorAction SilentlyContinue | Select-Object -First 1; if ($s) { & $s.FullName }"`
 
+// virtiofsFirstLogonCommand invokes install-virtiofs.ps1 from the answer ISO
+// when the virtual machine exposes a virtiofs filesystem device.
+const virtiofsFirstLogonCommand = `powershell -NoProfile -ExecutionPolicy Bypass -Command "$cd = [IO.DriveInfo]::GetDrives() | Where-Object { $_.DriveType -eq 'CDRom' } | ForEach-Object { $_.Name }; $s = Get-ChildItem $cd -Filter install-virtiofs.ps1 -ErrorAction SilentlyContinue | Select-Object -First 1; if ($s) { & $s.FullName }"`
+
 func firstLogonCommandsXML() string {
 	return fmt.Sprintf(`
       <FirstLogonCommands>
@@ -291,7 +295,12 @@ func firstLogonCommandsXML() string {
           <Description>Install SPICE guest tools (clipboard and shared folder)</Description>
           <CommandLine>%s</CommandLine>
         </SynchronousCommand>
-      </FirstLogonCommands>`, esc(spiceFirstLogonCommand))
+        <SynchronousCommand wcm:action="add">
+          <Order>2</Order>
+          <Description>Install WinFsp and VirtIO-FS guest service (native host share drive)</Description>
+          <CommandLine>%s</CommandLine>
+        </SynchronousCommand>
+      </FirstLogonCommands>`, esc(spiceFirstLogonCommand), esc(virtiofsFirstLogonCommand))
 }
 
 func renderModern(cfg Config) string {

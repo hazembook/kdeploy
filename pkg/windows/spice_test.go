@@ -81,6 +81,9 @@ func TestFirstLogonCommandPresent(t *testing.T) {
 		if !strings.Contains(text, "<FirstLogonCommands>") || !strings.Contains(text, "install-spice-tools.ps1") {
 			t.Errorf("%s answer file missing SPICE first-logon command", v)
 		}
+		if !strings.Contains(text, "install-virtiofs.ps1") {
+			t.Errorf("%s answer file missing virtiofs first-logon command", v)
+		}
 		if strings.Contains(text, "& $s.FullName") {
 			t.Errorf("%s answer file did not XML-escape ampersand", v)
 		}
