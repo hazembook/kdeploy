@@ -29,9 +29,9 @@ const SpiceInstallScript = `$ErrorActionPreference = 'Continue'
 $log = Join-Path $env:TEMP 'kdeploy-spice-install.log'
 function Install-WingetPackage([string]$Id) {
   if (-not (Get-Command -Name 'winget.exe' -ErrorAction SilentlyContinue)) { return $false }
-  $args = @('install', '-e', '--id', $Id, '--silent',
+  $wingetArgs = @('install', '-e', '--id', $Id, '--silent',
             '--accept-package-agreements', '--accept-source-agreements', '--disable-interactivity')
-  $p = Start-Process -FilePath 'winget.exe' -ArgumentList $args -Wait -PassThru -NoNewWindow
+  $p = Start-Process -FilePath 'winget.exe' -ArgumentList $wingetArgs -Wait -PassThru -NoNewWindow
   if ($p.ExitCode -ne 0) {
     Add-Content -Path $log -Value "winget $Id exit code: $($p.ExitCode)"
     return $false
