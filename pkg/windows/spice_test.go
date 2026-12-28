@@ -54,6 +54,19 @@ func TestEnsureSpiceGuestToolsDownloadsWhenMissing(t *testing.T) {
 	}
 }
 
+func TestSpiceInstallScriptHasWingetAndFallback(t *testing.T) {
+	for _, want := range []string{
+		"Spice.VDAgent",
+		"Spice.SpiceWebDAVd",
+		"spice-guest-tools-latest.exe",
+		"Start-Service -Name vdagent",
+	} {
+		if !strings.Contains(SpiceInstallScript, want) {
+			t.Errorf("SPICE install script missing %q", want)
+		}
+	}
+}
+
 func TestFirstLogonCommandPresent(t *testing.T) {
 	for _, v := range []Version{Version10, Version11, Version7} {
 		cfg, err := NewConfig(v, "vm", "alice", "secret", "")
