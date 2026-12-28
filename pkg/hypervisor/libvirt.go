@@ -202,6 +202,10 @@ func Destroy(name string, useSudo bool) error {
 	_ = exec.Command(virshArgs[0], virshArgs[1:]...).Run()
 
 	undefineArgs := append(prefix, "virsh", "undefine", name, "--remove-all-storage")
+	if domainHasNVRAM(name, prefix) {
+		// Secure Boot/TPM VMs with managed NVRAM require --nvram to undefine.
+		undefineArgs = append(undefineArgs, "--nvram")
+	}
 	out, err := exec.Command(undefineArgs[0], undefineArgs[1:]...).CombinedOutput()
 	if err != nil && VMExists(name, useSudo) {
 		return fmt.Errorf("virsh undefine: %w\n%s", err, strings.TrimSpace(string(out)))
@@ -307,6 +311,16 @@ func VMConsole(name string, useSudo bool) error {
 		return fmt.Errorf("virsh console: %w", err)
 	}
 	return nil
+}
+
+// domainHasNVRAM reports whether a domain has a managed NVRAM/varstore file.
+func domainHasNVRAM(name string, prefix []string) bool {
+	args := append(append([]string{}, prefix...), "virsh", "dumpxml", name)
+	out, err := exec.Command(args[0], args[1:]...).Output()
+	if err != nil {
+		return false
+	}
+	return strings.Contains(string(out), "<nvram")
 }
 
 // DomainHasSpice reports whether a VM's XML defines SPICE graphics.
