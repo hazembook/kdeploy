@@ -130,6 +130,25 @@ func TestRequiredWindowsImageTools(t *testing.T) {
 	}
 }
 
+func TestSecureBootEnumYes(t *testing.T) {
+	if secureBootEnumYes("<firmwareFeatures><enum name='secureBoot'><value>no</value></enum></firmwareFeatures>") {
+		t.Error("secureBoot=no parsed as yes")
+	}
+	if !secureBootEnumYes("<firmwareFeatures><enum name='secureBoot'><value>yes</value></enum></firmwareFeatures>") {
+		t.Error("secureBoot=yes parsed as no")
+	}
+}
+
+func TestFindSecureBootFirmware(t *testing.T) {
+	loader, vars, ok := FindSecureBootFirmware()
+	if !ok {
+		t.Skip("OVMF Secure Boot files not installed on this host")
+	}
+	if loader == "" || vars == "" {
+		t.Errorf("empty Secure Boot firmware paths: %q %q", loader, vars)
+	}
+}
+
 func TestRequiredTools(t *testing.T) {
 	results := RequiredTools()
 	// We expect at least some tools to exist on the test system

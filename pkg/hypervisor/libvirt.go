@@ -65,6 +65,9 @@ type VMConfig struct {
 	Machine    string
 	UEFI       bool
 	SecureBoot bool
+	UEFILoader string
+	UEFIVars   string
+	SMM        bool
 	TPMVersion string
 	Graphics   string
 	BootOrder  []string
@@ -91,20 +94,42 @@ func VirtInstallArgs(cfg *VMConfig) []string {
 		args = append(args, "--machine", cfg.Machine)
 	}
 	bootOpts := []string{}
-	if cfg.UEFI || cfg.SecureBoot {
-		bootOpts = append(bootOpts, "uefi")
-	}
-	if cfg.SecureBoot {
+	if cfg.UEFILoader != "" {
+		// Explicit OVMF loader avoids libvirt firmware-descriptor lookup when
+		// domcapabilities does not advertise Secure Boot.
 		bootOpts = append(bootOpts,
-			"firmware.feature0.name=secure-boot",
-			"firmware.feature0.enabled=yes",
-			"firmware.feature1.name=enrolled-keys",
-			"firmware.feature1.enabled=yes",
+			"loader="+cfg.UEFILoader,
+			"loader.readonly=yes",
+			"loader.type=pflash",
 		)
+		if cfg.SecureBoot {
+			bootOpts = append(bootOpts, "loader.secure=yes")
+		}
+		if cfg.UEFIVars != "" {
+			bootOpts = append(bootOpts, "nvram.template="+cfg.UEFIVars)
+		}
+		for i, dev := range cfg.BootOrder {
+			bootOpts = append(bootOpts, fmt.Sprintf("boot%d.dev=%s", i, dev))
+		}
+	} else {
+		if cfg.UEFI || cfg.SecureBoot {
+			bootOpts = append(bootOpts, "uefi")
+		}
+		if cfg.SecureBoot {
+			bootOpts = append(bootOpts,
+				"firmware.feature0.name=secure-boot",
+				"firmware.feature0.enabled=yes",
+				"firmware.feature1.name=enrolled-keys",
+				"firmware.feature1.enabled=yes",
+			)
+		}
+		bootOpts = append(bootOpts, cfg.BootOrder...)
 	}
-	bootOpts = append(bootOpts, cfg.BootOrder...)
 	if len(bootOpts) > 0 {
 		args = append(args, "--boot", strings.Join(bootOpts, ","))
+	}
+	if cfg.SMM {
+		args = append(args, "--features", "smm.state=on")
 	}
 	if cfg.TPMVersion != "" {
 		args = append(args, "--tpm", "backend.type=emulator,backend.version="+cfg.TPMVersion)

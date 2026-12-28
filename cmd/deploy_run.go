@@ -141,6 +141,26 @@ func removeExistingVM(u *ui.UI, name, storagePath string, cmdSudo bool) error {
 	return nil
 }
 
+// configureWin11Firmware handles hosts where libvirt firmware descriptors do
+// not advertise Secure Boot by selecting the explicit OVMF secboot loader and
+// enabling SMM.
+func configureWin11Firmware(vmCfg *hypervisor.VMConfig) error {
+	if !vmCfg.SecureBoot {
+		return nil
+	}
+	if check.SecureBootAdvertised() {
+		return nil
+	}
+	loader, vars, ok := check.FindSecureBootFirmware()
+	if !ok {
+		return fmt.Errorf("Windows 11 Secure Boot firmware unavailable: install edk2-ovmf/ovmf or update libvirt firmware descriptors")
+	}
+	vmCfg.UEFILoader = loader
+	vmCfg.UEFIVars = vars
+	vmCfg.SMM = true
+	return nil
+}
+
 // executeDeploy is the destructive half of deploy. It is called only after the
 // interactive review (or directly with --yes).
 func executeDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, image detect.ScannedImage, keyPath string) error {
@@ -392,6 +412,9 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 	if version.RequiresTPM() {
 		vmCfg.TPMVersion = "2.0"
 	}
+	if err := configureWin11Firmware(vmCfg); err != nil {
+		return err
+	}
 	if err := u.Spin(ctx, "VM defined and booted", func(context.Context) error {
 		return hypervisor.Deploy(vmCfg, cmdSudo)
 	}); err != nil {
@@ -491,6 +514,9 @@ func executePreparedWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOpti
 	}
 	if version.RequiresTPM() {
 		vmCfg.TPMVersion = "2.0"
+	}
+	if err := configureWin11Firmware(vmCfg); err != nil {
+		return err
 	}
 	if err := u.Spin(ctx, "VM defined and booted", func(context.Context) error {
 		return hypervisor.Deploy(vmCfg, cmdSudo)
