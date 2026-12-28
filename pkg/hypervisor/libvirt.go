@@ -70,6 +70,7 @@ type VMConfig struct {
 	SMM        bool
 	TPMVersion string
 	Graphics   string
+	Video      string
 	BootOrder  []string
 	NoImport   bool
 	NoSerial   bool
@@ -139,6 +140,9 @@ func VirtInstallArgs(cfg *VMConfig) []string {
 		graphics = "vnc,listen=127.0.0.1"
 	}
 	args = append(args, "--graphics", graphics)
+	if cfg.Video != "" {
+		args = append(args, "--video", cfg.Video)
+	}
 	if !cfg.NoSerial {
 		args = append(args, "--console", "pty,target_type=serial")
 	}
