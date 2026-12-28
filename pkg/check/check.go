@@ -301,6 +301,68 @@ func OVMF() Result {
 	return Result{Name: "OVMF firmware", Passed: false, Error: "OVMF firmware not found (install edk2-ovmf or ovmf)"}
 }
 
+var secureBootLoaders = []string{
+	"/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd",
+	"/usr/share/edk2/x64/OVMF_CODE.secboot.fd",
+	"/usr/share/OVMF/OVMF_CODE.secboot.fd",
+}
+
+var secureBootVarstores = []string{
+	"/usr/share/edk2/x64/OVMF_VARS.4m.fd",
+	"/usr/share/edk2/x64/OVMF_VARS.fd",
+	"/usr/share/OVMF/OVMF_VARS.fd",
+}
+
+// FindSecureBootFirmware returns an explicit OVMF Secure Boot loader and
+// matching varstore template when libvirt's firmware descriptor lookup is
+// unavailable on the host.
+func FindSecureBootFirmware() (string, string, bool) {
+	loader, ok := findOVMF(secureBootLoaders)
+	if !ok {
+		return "", "", false
+	}
+	vars, ok := findOVMF(secureBootVarstores)
+	if !ok {
+		return "", "", false
+	}
+	return loader, vars, true
+}
+
+func secureBootEnumYes(capabilities string) bool {
+	idx := strings.Index(capabilities, "<enum name='secureBoot'>")
+	if idx < 0 {
+		return false
+	}
+	tail := capabilities[idx:]
+	end := strings.Index(tail, "</enum>")
+	if end < 0 {
+		return false
+	}
+	return strings.Contains(tail[:end], "<value>yes</value>")
+}
+
+// SecureBootAdvertised reports whether libvirt advertises a Secure Boot
+// firmware descriptor for automatic selection.
+func SecureBootAdvertised() bool {
+	out, err := exec.Command("virsh", "domcapabilities").Output()
+	if err != nil {
+		out, err = exec.Command("sudo", "virsh", "domcapabilities").Output()
+	}
+	return err == nil && secureBootEnumYes(string(out))
+}
+
+// SecureBootFirmware checks that Windows 11 Secure Boot can be configured,
+// either via libvirt firmware descriptors or explicit OVMF files.
+func SecureBootFirmware() Result {
+	if SecureBootAdvertised() {
+		return Result{Name: "Secure Boot firmware", Passed: true}
+	}
+	if loader, _, ok := FindSecureBootFirmware(); ok {
+		return Result{Name: "Secure Boot firmware", Passed: true, Error: loader}
+	}
+	return Result{Name: "Secure Boot firmware", Passed: false, Error: "no Secure Boot firmware descriptor or OVMF secboot files found"}
+}
+
 func isoCreationTool() string {
 	for _, name := range []string{"xorriso", "genisoimage", "mkisofs"} {
 		if _, err := exec.LookPath(name); err == nil {
@@ -347,6 +409,13 @@ func requiredWindowsTools(requireISO bool) []Result {
 	} else {
 		missing = append(missing, "OVMF firmware")
 		results = append(results, ovmf)
+	}
+	secureBoot := SecureBootFirmware()
+	if secureBoot.Passed {
+		results = append(results, Result{Name: "Secure Boot firmware", Passed: true})
+	} else {
+		missing = append(missing, "Secure Boot firmware")
+		results = append(results, secureBoot)
 	}
 
 	if len(missing) > 0 {

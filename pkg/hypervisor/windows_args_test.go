@@ -82,6 +82,44 @@ func TestVirtInstallArgsWindows11(t *testing.T) {
 	}
 }
 
+func TestVirtInstallArgsWindows11ExplicitFirmware(t *testing.T) {
+	args := VirtInstallArgs(&VMConfig{
+		Name:       "win11",
+		RAM:        "4096",
+		CPUs:       "2",
+		OSVariant:  "win11",
+		Machine:    "q35",
+		UEFI:       true,
+		SecureBoot: true,
+		UEFILoader: "/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd",
+		UEFIVars:   "/usr/share/edk2/x64/OVMF_VARS.4m.fd",
+		SMM:        true,
+		TPMVersion: "2.0",
+		BootOrder:  []string{"hd", "cdrom"},
+		NoImport:   true,
+		NoSerial:   true,
+	})
+	boot := argValue(args, "--boot")
+	for _, want := range []string{
+		"loader=/usr/share/edk2/x64/OVMF_CODE.secboot.4m.fd",
+		"loader.readonly=yes",
+		"loader.secure=yes",
+		"nvram.template=/usr/share/edk2/x64/OVMF_VARS.4m.fd",
+		"boot0.dev=hd",
+		"boot1.dev=cdrom",
+	} {
+		if !strings.Contains(boot, want) {
+			t.Errorf("boot = %q, missing %q", boot, want)
+		}
+	}
+	if strings.Contains(boot, "uefi") {
+		t.Errorf("explicit loader should not use automatic uefi selection: %q", boot)
+	}
+	if argValue(args, "--features") != "smm.state=on" {
+		t.Errorf("features = %q", argValue(args, "--features"))
+	}
+}
+
 func TestVirtInstallArgsWindows7(t *testing.T) {
 	args := VirtInstallArgs(&VMConfig{
 		Name:      "win7",
