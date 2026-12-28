@@ -55,25 +55,41 @@ func (n NICSpec) arg() string {
 	return strings.Join(parts, ",")
 }
 
+// FilesystemSpec describes a virtiofs host-directory mount.
+type FilesystemSpec struct {
+	SourceDir string
+	Tag       string
+}
+
+func (f FilesystemSpec) arg() string {
+	tag := f.Tag
+	if tag == "" {
+		tag = "marbello"
+	}
+	return fmt.Sprintf("type=mount,driver.type=virtiofs,source.dir=%s,target.dir=%s", f.SourceDir, tag)
+}
+
 type VMConfig struct {
-	Name       string
-	RAM        string
-	CPUs       string
-	Disks      []DiskSpec
-	NICs       []NICSpec
-	OSVariant  string
-	Machine    string
-	UEFI       bool
-	SecureBoot bool
-	UEFILoader string
-	UEFIVars   string
-	SMM        bool
-	TPMVersion string
-	Graphics   string
-	Video      string
-	BootOrder  []string
-	NoImport   bool
-	NoSerial   bool
+	Name        string
+	RAM         string
+	CPUs        string
+	Disks       []DiskSpec
+	NICs        []NICSpec
+	SharedMem   bool
+	Filesystems []FilesystemSpec
+	OSVariant   string
+	Machine     string
+	UEFI        bool
+	SecureBoot  bool
+	UEFILoader  string
+	UEFIVars    string
+	SMM         bool
+	TPMVersion  string
+	Graphics    string
+	Video       string
+	BootOrder   []string
+	NoImport    bool
+	NoSerial    bool
 }
 
 // VirtInstallArgs builds the exact virt-install argv for a VM config.
@@ -89,6 +105,12 @@ func VirtInstallArgs(cfg *VMConfig) []string {
 	}
 	for _, nic := range cfg.NICs {
 		args = append(args, "--network", nic.arg())
+	}
+	if cfg.SharedMem || len(cfg.Filesystems) > 0 {
+		args = append(args, "--memorybacking", "source.type=memfd,access.mode=shared")
+	}
+	for _, fs := range cfg.Filesystems {
+		args = append(args, "--filesystem", fs.arg())
 	}
 	args = append(args, "--os-variant", cfg.OSVariant)
 	if cfg.Machine != "" {

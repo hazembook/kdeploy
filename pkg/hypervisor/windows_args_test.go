@@ -46,6 +46,24 @@ func TestVirtInstallArgsLinuxUnchanged(t *testing.T) {
 	}
 }
 
+func TestVirtInstallArgsVirtiofs(t *testing.T) {
+	args := VirtInstallArgs(&VMConfig{
+		Name:        "win11",
+		RAM:         "4096",
+		CPUs:        "2",
+		OSVariant:   "win11",
+		SharedMem:   true,
+		Filesystems: []FilesystemSpec{{SourceDir: "/home/hazem/vm-share", Tag: "marbello"}},
+		NoImport:    true,
+	})
+	if got := argValue(args, "--memorybacking"); got != "source.type=memfd,access.mode=shared" {
+		t.Errorf("memorybacking = %q", got)
+	}
+	if got := argValue(args, "--filesystem"); got != "type=mount,driver.type=virtiofs,source.dir=/home/hazem/vm-share,target.dir=marbello" {
+		t.Errorf("filesystem = %q", got)
+	}
+}
+
 func TestVirtInstallArgsWindows11(t *testing.T) {
 	args := VirtInstallArgs(&VMConfig{
 		Name:       "win11",

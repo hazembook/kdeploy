@@ -162,6 +162,19 @@ func configureWin11Firmware(vmCfg *hypervisor.VMConfig) error {
 	return nil
 }
 
+// windowsVirtiofsMount returns the virtiofs configuration for Windows VMs when
+// the configured host share directory exists. SMB remains a manual fallback.
+func windowsVirtiofsMount(shareDir string) (bool, []hypervisor.FilesystemSpec) {
+	if shareDir == "" {
+		return false, nil
+	}
+	info, err := os.Stat(shareDir)
+	if err != nil || !info.IsDir() {
+		return false, nil
+	}
+	return true, []hypervisor.FilesystemSpec{{SourceDir: shareDir, Tag: "marbello"}}
+}
+
 // executeDeploy is the destructive half of deploy. It is called only after the
 // interactive review (or directly with --yes).
 func executeDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, image detect.ScannedImage, keyPath string) error {
@@ -347,8 +360,9 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
+	payloadDir := filepath.Join(shareCfg.ShareDir, "payload")
 	spiceExe, err := windows.EnsureSpiceGuestTools(windows.SpiceToolsOptions{
-		ExtraDirs: []string{filepath.Join(shareCfg.ShareDir, "payload")},
+		ExtraDirs: []string{payloadDir},
 	})
 	if err != nil {
 		u.Warn("SPICE guest tools unavailable (%v); clipboard and shared folder will need manual installation", err)
@@ -358,7 +372,19 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 			return fmt.Errorf("write SPICE install script: %w", err)
 		}
 		defer os.Remove(scriptPath)
-		answerFiles = []string{spiceExe, scriptPath}
+		answerFiles = append(answerFiles, spiceExe, scriptPath)
+	}
+	virtioMSIs, err := windows.EnsureVirtiofsGuestTools("", []string{payloadDir}, nil)
+	if err != nil {
+		u.Warn("virtiofs guest tools unavailable (%v); native host drive install will need manual steps", err)
+	} else {
+		scriptPath := filepath.Join(os.TempDir(), windows.VirtiofsInstallScriptName)
+		if err := os.WriteFile(scriptPath, []byte(windows.VirtiofsInstallScript), 0o644); err != nil {
+			return fmt.Errorf("write virtiofs install script: %w", err)
+		}
+		defer os.Remove(scriptPath)
+		answerFiles = append(answerFiles, virtioMSIs...)
+		answerFiles = append(answerFiles, scriptPath)
 	}
 	answerPath := filepath.Join(opts.StoragePath, opts.Name+"-seed.iso")
 	cleanupFiles = append(cleanupFiles, answerPath)
@@ -413,21 +439,24 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 		nics[i].Model = "e1000e"
 	}
 
+	sharedMem, filesystems := windowsVirtiofsMount(shareCfg.ShareDir)
 	vmCfg := &hypervisor.VMConfig{
-		Name:       opts.Name,
-		RAM:        opts.RAM,
-		CPUs:       opts.CPUs,
-		Disks:      disks,
-		NICs:       nics,
-		OSVariant:  string(version),
-		Machine:    machine,
-		UEFI:       version.IsUEFI(),
-		SecureBoot: version.RequiresSecureBoot(),
-		Graphics:   "spice,listen=127.0.0.1",
-		Video:      "qxl",
-		BootOrder:  []string{"hd", "cdrom"},
-		NoImport:   true,
-		NoSerial:   true,
+		Name:        opts.Name,
+		RAM:         opts.RAM,
+		CPUs:        opts.CPUs,
+		Disks:       disks,
+		NICs:        nics,
+		SharedMem:   sharedMem,
+		Filesystems: filesystems,
+		OSVariant:   string(version),
+		Machine:     machine,
+		UEFI:        version.IsUEFI(),
+		SecureBoot:  version.RequiresSecureBoot(),
+		Graphics:    "spice,listen=127.0.0.1",
+		Video:       "qxl",
+		BootOrder:   []string{"hd", "cdrom"},
+		NoImport:    true,
+		NoSerial:    true,
 	}
 	if version.RequiresTPM() {
 		vmCfg.TPMVersion = "2.0"
@@ -517,21 +546,28 @@ func executePreparedWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOpti
 	for i := range nics {
 		nics[i].Model = "e1000e"
 	}
+	shareCfg, err := config.Load(effectiveConfigPath())
+	if err != nil {
+		return fmt.Errorf("load config: %w", err)
+	}
+	sharedMem, filesystems := windowsVirtiofsMount(shareCfg.ShareDir)
 	vmCfg := &hypervisor.VMConfig{
-		Name:       opts.Name,
-		RAM:        opts.RAM,
-		CPUs:       opts.CPUs,
-		Disks:      disks,
-		NICs:       nics,
-		OSVariant:  string(version),
-		Machine:    machine,
-		UEFI:       version.IsUEFI(),
-		SecureBoot: version.RequiresSecureBoot(),
-		Graphics:   "spice,listen=127.0.0.1",
-		Video:      "qxl",
-		BootOrder:  []string{"hd"},
-		NoImport:   true,
-		NoSerial:   true,
+		Name:        opts.Name,
+		RAM:         opts.RAM,
+		CPUs:        opts.CPUs,
+		Disks:       disks,
+		NICs:        nics,
+		SharedMem:   sharedMem,
+		Filesystems: filesystems,
+		OSVariant:   string(version),
+		Machine:     machine,
+		UEFI:        version.IsUEFI(),
+		SecureBoot:  version.RequiresSecureBoot(),
+		Graphics:    "spice,listen=127.0.0.1",
+		Video:       "qxl",
+		BootOrder:   []string{"hd"},
+		NoImport:    true,
+		NoSerial:    true,
 	}
 	if version.RequiresTPM() {
 		vmCfg.TPMVersion = "2.0"
