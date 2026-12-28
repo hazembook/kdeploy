@@ -288,8 +288,12 @@ func VMConsole(name string, useSudo bool) error {
 }
 
 // VMView opens the guest graphical display with virt-viewer.
-func VMView(name string, useSudo bool) error {
-	args := []string{"virt-viewer", "--connect", "qemu:///system", name}
+func VMView(name string, useSudo bool, sharedDir string) error {
+	args := []string{"virt-viewer", "--connect", "qemu:///system"}
+	if sharedDir != "" {
+		args = append(args, "--spice-shared-dir="+sharedDir)
+	}
+	args = append(args, name)
 	if useSudo {
 		args = append([]string{"sudo"}, args...)
 	}
