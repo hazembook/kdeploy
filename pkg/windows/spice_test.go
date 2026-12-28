@@ -84,6 +84,9 @@ func TestFirstLogonCommandPresent(t *testing.T) {
 		if !strings.Contains(text, "install-virtiofs.ps1") {
 			t.Errorf("%s answer file missing virtiofs first-logon command", v)
 		}
+		if !strings.Contains(text, "enable-ssh.ps1") {
+			t.Errorf("%s answer file missing SSH first-logon command", v)
+		}
 		if strings.Contains(text, "& $s.FullName") {
 			t.Errorf("%s answer file did not XML-escape ampersand", v)
 		}

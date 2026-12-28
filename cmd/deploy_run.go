@@ -164,6 +164,25 @@ func configureWin11Firmware(vmCfg *hypervisor.VMConfig) error {
 
 // windowsVirtiofsMount returns the virtiofs configuration for Windows VMs when
 // the configured host share directory exists. SMB remains a manual fallback.
+// automationSSHPublicKey returns the host public key injected into Windows
+// guests for passwordless admin SSH (QA automation only).
+func automationSSHPublicKey() string {
+	candidates := []string{os.Getenv("KDEPLOY_SSH_PUBKEY"), "~/.ssh/id_ed25519.pub"}
+	for _, candidate := range candidates {
+		if strings.TrimSpace(candidate) == "" {
+			continue
+		}
+		path := config.ExpandPath(candidate)
+		data, err := os.ReadFile(path)
+		if err == nil {
+			if key := strings.TrimSpace(string(data)); key != "" {
+				return key
+			}
+		}
+	}
+	return ""
+}
+
 func windowsVirtiofsMount(shareDir string) (bool, []hypervisor.FilesystemSpec) {
 	if shareDir == "" {
 		return false, nil
@@ -385,6 +404,20 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 		defer os.Remove(scriptPath)
 		answerFiles = append(answerFiles, virtioMSIs...)
 		answerFiles = append(answerFiles, scriptPath)
+	}
+	if key := automationSSHPublicKey(); key != "" {
+		sshScript, err := windows.RenderSSHInstallScript(key)
+		if err != nil {
+			return fmt.Errorf("render SSH install script: %w", err)
+		}
+		scriptPath := filepath.Join(os.TempDir(), windows.SSHInstallScriptName)
+		if err := os.WriteFile(scriptPath, []byte(sshScript), 0o644); err != nil {
+			return fmt.Errorf("write SSH install script: %w", err)
+		}
+		defer os.Remove(scriptPath)
+		answerFiles = append(answerFiles, scriptPath)
+	} else {
+		u.Warn("no host SSH public key found (~/.ssh/id_ed25519.pub); admin SSH automation disabled")
 	}
 	answerPath := filepath.Join(opts.StoragePath, opts.Name+"-seed.iso")
 	cleanupFiles = append(cleanupFiles, answerPath)

@@ -300,7 +300,12 @@ func firstLogonCommandsXML() string {
           <Description>Install WinFsp and VirtIO-FS guest service (native host share drive)</Description>
           <CommandLine>%s</CommandLine>
         </SynchronousCommand>
-      </FirstLogonCommands>`, esc(spiceFirstLogonCommand), esc(virtiofsFirstLogonCommand))
+        <SynchronousCommand wcm:action="add">
+          <Order>3</Order>
+          <Description>Enable OpenSSH Server for automated QA administration</Description>
+          <CommandLine>%s</CommandLine>
+        </SynchronousCommand>
+      </FirstLogonCommands>`, esc(spiceFirstLogonCommand), esc(virtiofsFirstLogonCommand), esc(sshFirstLogonCommand))
 }
 
 func renderModern(cfg Config) string {
