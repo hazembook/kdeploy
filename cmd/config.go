@@ -61,6 +61,7 @@ func showConfig(u *ui.UI) error {
 		{"File", path},
 		{"Image path", cfg.ImagePath},
 		{"Storage path", cfg.StoragePath},
+		{"Share directory", cfg.ShareDir},
 		{"Default size", cfg.DefaultSize},
 		{"Default RAM", cfg.DefaultRAM},
 		{"Default CPUs", cfg.DefaultCPUs},

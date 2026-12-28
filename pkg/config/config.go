@@ -11,6 +11,7 @@ import (
 type Config struct {
 	ImagePath   string
 	StoragePath string
+	ShareDir    string
 	DefaultSize string
 	DefaultRAM  string
 	DefaultCPUs string
@@ -22,6 +23,7 @@ func DefaultConfig() *Config {
 	return &Config{
 		ImagePath:   filepath.Join(home, "VM", "cloud_images"),
 		StoragePath: "/var/lib/libvirt/images",
+		ShareDir:    filepath.Join(home, "vm-share"),
 		DefaultSize: "20G",
 		DefaultRAM:  "2048",
 		DefaultCPUs: "2",
@@ -96,6 +98,8 @@ func Load(path string) (*Config, error) {
 			cfg.ImagePath = ExpandPath(val)
 		case "STORAGE_PATH":
 			cfg.StoragePath = ExpandPath(val)
+		case "SHARE_DIR":
+			cfg.ShareDir = ExpandPath(val)
 		case "DEFAULT_VM_SIZE":
 			cfg.DefaultSize = val
 		case "DEFAULT_RAM":
@@ -134,14 +138,16 @@ func SaveTo(cfg *Config, path string) error {
 	out := *cfg
 	out.ImagePath = ExpandPath(out.ImagePath)
 	out.StoragePath = ExpandPath(out.StoragePath)
+	out.ShareDir = ExpandPath(out.ShareDir)
 	content := fmt.Sprintf(`# kdeploy configuration
 IMAGE_PATH=%s
 STORAGE_PATH=%s
+SHARE_DIR=%s
 DEFAULT_VM_SIZE=%s
 DEFAULT_RAM=%s
 DEFAULT_CPUS=%s
 DEFAULT_PASSWORD=%s
-`, out.ImagePath, out.StoragePath, out.DefaultSize,
+`, out.ImagePath, out.StoragePath, out.ShareDir, out.DefaultSize,
 		out.DefaultRAM, out.DefaultCPUs, out.DefaultPass)
 
 	tmp, err := os.CreateTemp(dir, ".kdeploy-*.tmp")

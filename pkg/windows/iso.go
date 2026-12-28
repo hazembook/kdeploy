@@ -26,9 +26,11 @@ func ISOTool() (string, []string, error) {
 }
 
 // GenerateAnswerISO writes answerXML as Autounattend.xml on a small ISO at
-// outputPath. The ISO contains the local administrator password in plain
-// text, so its mode is restricted to 0600.
-func GenerateAnswerISO(answerXML []byte, outputPath string, useSudo bool) error {
+// outputPath, plus any extraFiles (copied by base name into the ISO root, such
+// as the SPICE guest tools installer and its first-logon script). The ISO
+// contains the local administrator password in plain text, so its mode is
+// restricted to 0600.
+func GenerateAnswerISO(answerXML []byte, outputPath string, useSudo bool, extraFiles ...string) error {
 	tool, leading, err := ISOTool()
 	if err != nil {
 		return err
@@ -46,6 +48,18 @@ func GenerateAnswerISO(answerXML []byte, outputPath string, useSudo bool) error 
 	}
 	if err := os.WriteFile(filepath.Join(workDir, "Autounattend.xml"), answerXML, 0o600); err != nil {
 		return fmt.Errorf("write Autounattend.xml: %w", err)
+	}
+	for _, extra := range extraFiles {
+		if extra == "" {
+			continue
+		}
+		data, err := os.ReadFile(extra)
+		if err != nil {
+			return fmt.Errorf("read answer ISO payload %s: %w", extra, err)
+		}
+		if err := os.WriteFile(filepath.Join(workDir, filepath.Base(extra)), data, 0o644); err != nil {
+			return fmt.Errorf("write answer ISO payload %s: %w", filepath.Base(extra), err)
+		}
 	}
 	if err := os.Remove(outputPath); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("remove old answer ISO: %w", err)
