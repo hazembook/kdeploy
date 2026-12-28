@@ -201,7 +201,10 @@ func Destroy(name string, useSudo bool) error {
 	virshArgs := append(prefix, "virsh", "destroy", name)
 	_ = exec.Command(virshArgs[0], virshArgs[1:]...).Run()
 
-	undefineArgs := append(prefix, "virsh", "undefine", name, "--remove-all-storage")
+	// Never use --remove-all-storage: it deletes attached installation ISOs
+	// and base images from the shared image library. Callers remove only the
+	// VM's own disks/seed explicitly.
+	undefineArgs := append(prefix, "virsh", "undefine", name)
 	if domainHasNVRAM(name, prefix) {
 		// Secure Boot/TPM VMs with managed NVRAM require --nvram to undefine.
 		undefineArgs = append(undefineArgs, "--nvram")
