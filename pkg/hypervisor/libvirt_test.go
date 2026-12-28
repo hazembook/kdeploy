@@ -82,7 +82,7 @@ func TestDestroyReportsFailureWhenVMStillExists(t *testing.T) {
 	script := `#!/bin/sh
 case "$*" in
   "dominfo demo") [ -f "` + state + `" ] && exit 0 || exit 1 ;;
-  "undefine demo --remove-all-storage") [ -f "` + fail + `" ] && exit 1; rm -f "` + state + `"; exit 0 ;;
+  "undefine demo") [ -f "` + fail + `" ] && exit 1; rm -f "` + state + `"; exit 0 ;;
   *) exit 0 ;;
 esac
 `
