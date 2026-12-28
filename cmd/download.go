@@ -372,27 +372,48 @@ func downloadFileWithOptions(rawURL, destDir string, useSudo bool) error {
 	fmt.Fprintf(os.Stderr, "   To:   %s\n", dest)
 
 	var cmd *exec.Cmd
-	if commandExists("wget") {
+	switch {
+	case commandExists("aria2c"):
+		// Parallel connections + resume; fall back to wget/curl elsewhere.
+		args := []string{
+			"aria2c", "-x", "8", "-s", "8", "-k", "1M", "-c",
+			"--min-download-limit-rate=10K",
+			"--max-tries=5", "--retry-wait=3",
+			"--file-allocation=none",
+			"--console-log-level=warn", "--summary-interval=10",
+			rawURL, "-d", destDir, "-o", filename,
+		}
+		if useSudo {
+			cmd = exec.Command("sudo", args...)
+		} else {
+			cmd = exec.Command(args[0], args[1:]...)
+		}
+	case commandExists("wget"):
 		args := []string{"wget", "-c", "--progress=bar:force", rawURL, "-O", dest}
 		if useSudo {
 			cmd = exec.Command("sudo", args...)
 		} else {
 			cmd = exec.Command(args[0], args[1:]...)
 		}
-	} else if commandExists("curl") {
+	case commandExists("curl"):
 		args := []string{"curl", "-L", "-C", "-", "--progress-bar", rawURL, "-o", dest}
 		if useSudo {
 			cmd = exec.Command("sudo", args...)
 		} else {
 			cmd = exec.Command(args[0], args[1:]...)
 		}
-	} else {
-		return fmt.Errorf("neither wget nor curl found — install one to download images")
+	default:
+		return fmt.Errorf("neither aria2c, wget nor curl found — install one to download images")
 	}
 
 	cmd.Stdout = os.Stderr
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
+		if useSudo {
+			_ = exec.Command("sudo", "rm", "-f", dest+".aria2").Run()
+		} else {
+			_ = os.Remove(dest + ".aria2")
+		}
 		return fmt.Errorf("download failed: %w", err)
 	}
 
