@@ -225,7 +225,7 @@ var requiredTools = []struct {
 	{"cloud-localds", "cloud-localds", "cloud-image-utils / cloud-utils"},
 	{"qemu-img", "qemu-img", "qemu-utils / qemu-img"},
 	{"openssl", "openssl", "openssl"},
-	{"wget/curl", "", "wget curl"},
+	{"aria2c/wget/curl", "", "aria2c wget curl"},
 }
 
 func RequiredTools() []Result {
@@ -246,19 +246,22 @@ func RequiredTools() []Result {
 		}
 	}
 
-	// wget/curl: need at least one
-	if _, errW := exec.LookPath("wget"); errW != nil {
-		if _, errC := exec.LookPath("curl"); errC != nil {
-			missing = append(missing, "wget/curl")
-			results = append(results, Result{
-				Name: "wget/curl", Passed: false,
-				Error: "neither wget nor curl found (install one)",
-			})
-		} else {
-			results = append(results, Result{Name: "wget/curl", Passed: true})
+	// aria2c/wget/curl: need at least one downloader (aria2c preferred)
+	foundDownloader := false
+	for _, name := range []string{"aria2c", "wget", "curl"} {
+		if _, err := exec.LookPath(name); err == nil {
+			foundDownloader = true
+			break
 		}
+	}
+	if foundDownloader {
+		results = append(results, Result{Name: "aria2c/wget/curl", Passed: true})
 	} else {
-		results = append(results, Result{Name: "wget/curl", Passed: true})
+		missing = append(missing, "aria2c/wget/curl")
+		results = append(results, Result{
+			Name: "aria2c/wget/curl", Passed: false,
+			Error: "neither aria2c, wget nor curl found (install one)",
+		})
 	}
 
 	if len(missing) > 0 {
@@ -525,12 +528,12 @@ func PackageManager(distro string) string {
 }
 
 var distroPackages = map[string]string{
-	"arch":     "libvirt virt-install qemu-img cloud-utils openssl wget curl",
-	"debian":   "libvirt-daemon-system virtinst qemu-utils cloud-image-utils openssl wget curl",
-	"ubuntu":   "libvirt-daemon-system virtinst qemu-utils cloud-image-utils openssl wget curl",
-	"fedora":   "libvirt virt-install qemu-img cloud-utils openssl wget curl",
-	"rocky":    "libvirt virt-install qemu-img cloud-utils openssl wget curl",
-	"opensuse": "libvirt virt-install qemu-tools cloud-utils openssl wget curl",
+	"arch":     "libvirt virt-install qemu-img cloud-utils openssl aria2c wget curl",
+	"debian":   "libvirt-daemon-system virtinst qemu-utils cloud-image-utils openssl aria2c wget curl",
+	"ubuntu":   "libvirt-daemon-system virtinst qemu-utils cloud-image-utils openssl aria2c wget curl",
+	"fedora":   "libvirt virt-install qemu-img cloud-utils openssl aria2c wget curl",
+	"rocky":    "libvirt virt-install qemu-img cloud-utils openssl aria2c wget curl",
+	"opensuse": "libvirt virt-install qemu-tools cloud-utils openssl aria2c wget curl",
 }
 
 var windowsDistroPackages = map[string]string{
