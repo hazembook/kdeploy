@@ -34,6 +34,25 @@ func firstImage(imgPath string) (detect.ScannedImage, error) {
 	return images[0], nil
 }
 
+// imageByHint picks the first image whose filename contains hint (case
+// insensitive). An empty hint falls back to firstImage.
+func imageByHint(imgPath, hint string) (detect.ScannedImage, error) {
+	if strings.TrimSpace(hint) == "" {
+		return firstImage(imgPath)
+	}
+	images, err := detect.Scan(imgPath)
+	if err != nil {
+		return detect.ScannedImage{}, fmt.Errorf("scan images: %w", err)
+	}
+	needle := strings.ToLower(strings.TrimSpace(hint))
+	for _, image := range images {
+		if strings.Contains(strings.ToLower(image.Filename), needle) {
+			return image, nil
+		}
+	}
+	return detect.ScannedImage{}, fmt.Errorf("no image matching %q in %s", hint, imgPath)
+}
+
 // selectImage shows the Huh image picker and enters the download flow when the
 // library is empty or the user chooses “Download a new image…”.
 func selectImage(ctx context.Context, u *ui.UI, imgPath string) (detect.ScannedImage, error) {

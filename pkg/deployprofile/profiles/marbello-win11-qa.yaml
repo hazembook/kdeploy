@@ -1,0 +1,12 @@
+version: 1
+name: marbello-win11-qa
+description: Marbello Windows 11 QA golden-image builder (SPICE clipboard, virtiofs drive, admin SSH)
+size: 80G
+ram: 4096
+cpus: 2
+image: CLIENTENTERPRISEEVAL
+windows_user: hazem
+share_dir: ~/vm-share
+spice: true
+virtiofs: true
+admin_ssh: true

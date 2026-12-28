@@ -379,7 +379,8 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
-	payloadDir := filepath.Join(shareCfg.ShareDir, "payload")
+	shareDir := firstNonEmpty(opts.ShareDir, shareCfg.ShareDir)
+	payloadDir := filepath.Join(shareDir, "payload")
 	spiceExe, err := windows.EnsureSpiceGuestTools(windows.SpiceToolsOptions{
 		ExtraDirs: []string{payloadDir},
 	})
@@ -472,7 +473,7 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 		nics[i].Model = "e1000e"
 	}
 
-	sharedMem, filesystems := windowsVirtiofsMount(shareCfg.ShareDir)
+	sharedMem, filesystems := windowsVirtiofsMount(shareDir)
 	vmCfg := &hypervisor.VMConfig{
 		Name:        opts.Name,
 		RAM:         opts.RAM,
@@ -583,7 +584,7 @@ func executePreparedWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOpti
 	if err != nil {
 		return fmt.Errorf("load config: %w", err)
 	}
-	sharedMem, filesystems := windowsVirtiofsMount(shareCfg.ShareDir)
+	sharedMem, filesystems := windowsVirtiofsMount(firstNonEmpty(opts.ShareDir, shareCfg.ShareDir))
 	vmCfg := &hypervisor.VMConfig{
 		Name:        opts.Name,
 		RAM:         opts.RAM,
