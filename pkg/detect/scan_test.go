@@ -13,6 +13,7 @@ func TestScan(t *testing.T) {
 		"noble-server-cloudimg-amd64.img",
 		"debian-12-generic-amd64.qcow2",
 		"Win10_22H2_English_x64v1.iso",
+		"26300.9457.260913-1737.26h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso",
 		"win11-marbello-golden.qcow2",
 		"ubuntu-24.04-desktop.iso",
 		"readme.txt",
@@ -29,8 +30,8 @@ func TestScan(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if len(images) != 5 {
-		t.Fatalf("expected 5 images, got %d: %+v", len(images), images)
+	if len(images) != 6 {
+		t.Fatalf("expected 6 images, got %d: %+v", len(images), images)
 	}
 
 	expected := map[string]string{
@@ -38,7 +39,8 @@ func TestScan(t *testing.T) {
 		"noble-server-cloudimg-amd64.img":                "ubuntu24.04",
 		"debian-12-generic-amd64.qcow2":                  "debian12",
 		"Win10_22H2_English_x64v1.iso":                   "win10",
-		"win11-marbello-golden.qcow2":                    "win11",
+		"26300.9457.260913-1737.26h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso": "win11",
+		"win11-marbello-golden.qcow2": "win11",
 	}
 	provisioners := map[string]Provisioner{}
 	for _, img := range images {
