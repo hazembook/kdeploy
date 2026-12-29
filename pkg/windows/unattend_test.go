@@ -92,6 +92,9 @@ func TestRenderUnattendModernUEFI(t *testing.T) {
 		"<Value>S3cret&amp;&lt;x&gt;</Value>",
 		"/IMAGE/INDEX",
 		"<Group>Administrators</Group>",
+		"<AutoLogon>",
+		"<LogonCount>1</LogonCount>",
+		"<Username>alice</Username>",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("modern answer file missing %q", want)

@@ -381,18 +381,17 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 	}
 	shareDir := firstNonEmpty(opts.ShareDir, shareCfg.ShareDir)
 	payloadDir := filepath.Join(shareDir, "payload")
-	spiceExe, err := windows.EnsureSpiceGuestTools(windows.SpiceToolsOptions{
-		ExtraDirs: []string{payloadDir},
-	})
+	spiceMSIs, err := windows.EnsureSpiceMSIs("", []string{payloadDir}, nil)
 	if err != nil {
-		u.Warn("SPICE guest tools unavailable (%v); clipboard and shared folder will need manual installation", err)
+		u.Warn("SPICE guest MSIs unavailable (%v); clipboard and shared folder will need manual installation", err)
 	} else {
 		scriptPath := filepath.Join(os.TempDir(), windows.SpiceInstallScriptName)
 		if err := os.WriteFile(scriptPath, []byte(windows.SpiceInstallScript), 0o644); err != nil {
 			return fmt.Errorf("write SPICE install script: %w", err)
 		}
 		defer os.Remove(scriptPath)
-		answerFiles = append(answerFiles, spiceExe, scriptPath)
+		answerFiles = append(answerFiles, spiceMSIs...)
+		answerFiles = append(answerFiles, scriptPath)
 	}
 	virtioMSIs, err := windows.EnsureVirtiofsGuestTools("", []string{payloadDir}, nil)
 	if err != nil {
@@ -407,6 +406,12 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 		answerFiles = append(answerFiles, scriptPath)
 	}
 	if key := automationSSHPublicKey(); key != "" {
+		sshMSIs, err := windows.EnsureOpenSSHMSI("", []string{payloadDir}, nil)
+		if err != nil {
+			u.Warn("Win32-OpenSSH MSI unavailable (%v); enable-ssh.ps1 will fall back to Windows Update capability", err)
+		} else {
+			answerFiles = append(answerFiles, sshMSIs...)
+		}
 		sshScript, err := windows.RenderSSHInstallScript(key)
 		if err != nil {
 			return fmt.Errorf("render SSH install script: %w", err)
@@ -504,6 +509,7 @@ func executeWindowsDeploy(ctx context.Context, u *ui.UI, opts DeployOptions, ima
 		return fmt.Errorf("deploy: %w", err)
 	}
 	u.Success("VM defined and booted")
+	hypervisor.PressWindowsBootKey(vmCfg.Name, cmdSudo)
 
 	cleanupFiles = nil
 

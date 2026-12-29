@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/hazembook/kdeploy/pkg/hypervisor"
 )
 
 const answerVolumeLabel = "KDeployAnswer"
@@ -76,7 +78,7 @@ func GenerateAnswerISO(answerXML []byte, outputPath string, useSudo bool, extraF
 	)
 	var cmd *exec.Cmd
 	if useSudo {
-		cmd = exec.Command("sudo", append([]string{tool}, args...)...)
+		cmd = exec.Command(hypervisor.PrivBin(), append([]string{tool}, args...)...)
 	} else {
 		cmd = exec.Command(tool, args...)
 	}
@@ -85,7 +87,7 @@ func GenerateAnswerISO(answerXML []byte, outputPath string, useSudo bool, extraF
 		return fmt.Errorf("create answer ISO: %w\n%s", err, strings.TrimSpace(string(out)))
 	}
 	if useSudo {
-		if out, err := exec.Command("sudo", "chmod", "600", outputPath).CombinedOutput(); err != nil {
+		if out, err := exec.Command(hypervisor.PrivBin(), "chmod", "600", outputPath).CombinedOutput(); err != nil {
 			return fmt.Errorf("chmod answer ISO: %w\n%s", err, strings.TrimSpace(string(out)))
 		}
 	} else if err := os.Chmod(outputPath, 0o600); err != nil {

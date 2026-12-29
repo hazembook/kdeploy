@@ -11,6 +11,7 @@ func TestVirtiofsInstallScript(t *testing.T) {
 	for _, want := range []string{
 		"WinFsp.Launcher",
 		"FE_viofs_driver",
+		"FE_vioserial_driver",
 		"VirtioFsSvc",
 		"MountPoint",
 		"FileSystemName",

@@ -144,7 +144,7 @@ func ensureDir(path string) error {
 		return fmt.Errorf("create %s: %w", path, err)
 	}
 
-	out, err := exec.Command("sudo", "mkdir", "-p", path).CombinedOutput()
+	out, err := exec.Command(hypervisor.PrivBin(), "mkdir", "-p", path).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("create %s: %w: %s", path, err, strings.TrimSpace(string(out)))
 	}

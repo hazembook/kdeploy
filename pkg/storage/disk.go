@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os/exec"
 	"syscall"
+
+	"github.com/hazembook/kdeploy/pkg/hypervisor"
 )
 
 type DiskInfo struct {
@@ -30,7 +32,7 @@ func CreateOverlay(backingPath, overlayPath, size, backingFmt string, useSudo bo
 	}
 	cmd := exec.Command(args[0], args[1:]...)
 	if useSudo {
-		cmd = exec.Command("sudo", args...)
+		cmd = exec.Command(hypervisor.PrivBin(), args...)
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -49,7 +51,7 @@ func CreateDisk(path, size string, useSudo bool) error {
 	args := []string{"qemu-img", "create", "-f", "qcow2", path, size}
 	cmd := exec.Command(args[0], args[1:]...)
 	if useSudo {
-		cmd = exec.Command("sudo", args...)
+		cmd = exec.Command(hypervisor.PrivBin(), args...)
 	}
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -62,7 +64,7 @@ func DetectFormat(path string, useSudo bool) (string, error) {
 	args := []string{"qemu-img", "info", path}
 	cmd := exec.Command(args[0], args[1:]...)
 	if useSudo {
-		cmd = exec.Command("sudo", args...)
+		cmd = exec.Command(hypervisor.PrivBin(), args...)
 	}
 	out, err := cmd.Output()
 	if err != nil {

@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"strings"
+	"time"
 )
 
 // DiskSpec is one virt-install --disk argument.
@@ -324,6 +325,28 @@ func domainHasNVRAM(name string, prefix []string) bool {
 		return false
 	}
 	return strings.Contains(string(out), "<nvram")
+}
+
+// SendKey injects a key press into a running domain via virsh send-key.
+func SendKey(name, key string, useSudo bool) error {
+	args := []string{"virsh", "send-key", name, "--holdtime", "100", key}
+	if useSudo {
+		args = append([]string{"sudo"}, args...)
+	}
+	if out, err := exec.Command(args[0], args[1:]...).CombinedOutput(); err != nil {
+		return fmt.Errorf("virsh send-key: %w\n%s", err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// PressWindowsBootKey nudges Windows installation media past the
+// "Press any key to boot from CD or DVD" prompt during unattended boots.
+func PressWindowsBootKey(name string, useSudo bool) {
+	time.Sleep(2 * time.Second)
+	for i := 0; i < 10; i++ {
+		_ = SendKey(name, "KEY_SPACE", useSudo)
+		time.Sleep(time.Second)
+	}
 }
 
 // DomainHasSpice reports whether a VM's XML defines SPICE graphics.

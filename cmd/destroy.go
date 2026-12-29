@@ -18,7 +18,7 @@ func sudoRemove(path string) error {
 	if err := os.Remove(path); err == nil || os.IsNotExist(err) {
 		return nil
 	}
-	out, err := exec.Command("sudo", "rm", "-f", path).CombinedOutput()
+	out, err := exec.Command(hypervisor.PrivBin(), "rm", "-f", path).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("remove %s: %w: %s", path, err, strings.TrimSpace(string(out)))
 	}

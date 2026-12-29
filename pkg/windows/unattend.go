@@ -259,12 +259,12 @@ func installFromXML(cfg Config) string {
 		return ""
 	}
 	return fmt.Sprintf(`
-              <InstallFrom wcm:action="add">
-                <MetaData wcm:action="add">
-                  <Key>/IMAGE/INDEX</Key>
-                  <Value>%d</Value>
-                </MetaData>
-              </InstallFrom>`, cfg.ImageIndex)
+          <InstallFrom>
+            <MetaData wcm:action="add">
+              <Key>/IMAGE/INDEX</Key>
+              <Value>%d</Value>
+            </MetaData>
+          </InstallFrom>`, cfg.ImageIndex)
 }
 
 func productKeyXML(cfg Config) string {
@@ -292,12 +292,12 @@ func firstLogonCommandsXML() string {
       <FirstLogonCommands>
         <SynchronousCommand wcm:action="add">
           <Order>1</Order>
-          <Description>Install SPICE guest tools (clipboard and shared folder)</Description>
+          <Description>Install WinFsp, VirtIO-FS and VirtIO Serial drivers</Description>
           <CommandLine>%s</CommandLine>
         </SynchronousCommand>
         <SynchronousCommand wcm:action="add">
           <Order>2</Order>
-          <Description>Install WinFsp and VirtIO-FS guest service (native host share drive)</Description>
+          <Description>Install SPICE guest tools (clipboard and shared folder)</Description>
           <CommandLine>%s</CommandLine>
         </SynchronousCommand>
         <SynchronousCommand wcm:action="add">
@@ -305,7 +305,7 @@ func firstLogonCommandsXML() string {
           <Description>Enable OpenSSH Server for automated QA administration</Description>
           <CommandLine>%s</CommandLine>
         </SynchronousCommand>
-      </FirstLogonCommands>`, esc(spiceFirstLogonCommand), esc(virtiofsFirstLogonCommand), esc(sshFirstLogonCommand))
+      </FirstLogonCommands>`, esc(virtiofsFirstLogonCommand), esc(spiceFirstLogonCommand), esc(sshFirstLogonCommand))
 }
 
 func renderModern(cfg Config) string {
@@ -327,7 +327,6 @@ func renderModern(cfg Config) string {
     </component>
     <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <DiskConfiguration>
-        <WillShowUI>OnError</WillShowUI>
         <Disk wcm:action="add">
           <DiskID>0</DiskID>
           <WillWipeDisk>true</WillWipeDisk>
@@ -357,11 +356,6 @@ func renderModern(cfg Config) string {
             </ModifyPartition>
             <ModifyPartition wcm:action="add">
               <Order>2</Order>
-              <PartitionID>2</PartitionID>
-              <Label>MSR</Label>
-            </ModifyPartition>
-            <ModifyPartition wcm:action="add">
-              <Order>3</Order>
               <PartitionID>3</PartitionID>
               <Format>NTFS</Format>
               <Label>Windows</Label>
@@ -369,6 +363,7 @@ func renderModern(cfg Config) string {
             </ModifyPartition>
           </ModifyPartitions>
         </Disk>
+        <WillShowUI>OnError</WillShowUI>
       </DiskConfiguration>
       <ImageInstall>
         <OSImage>%s
@@ -401,6 +396,15 @@ func renderModern(cfg Config) string {
       <UserLocale>%s</UserLocale>
     </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <AutoLogon>
+        <Password>
+          <Value>%s</Value>
+          <PlainText>true</PlainText>
+        </Password>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Username>%s</Username>
+      </AutoLogon>
       <OOBE>
         <HideEULAPage>true</HideEULAPage>
         <HideLocalAccountScreen>true</HideLocalAccountScreen>
@@ -428,6 +432,7 @@ func renderModern(cfg Config) string {
 		installFromXML(cfg), user, productKeyXML(cfg),
 		computer,
 		locale, locale, locale, locale,
+		password, user,
 		password, user, user,
 		firstLogonCommandsXML())
 }
@@ -451,7 +456,6 @@ func renderLegacy(cfg Config) string {
     </component>
     <component name="Microsoft-Windows-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
       <DiskConfiguration>
-        <WillShowUI>OnError</WillShowUI>
         <Disk wcm:action="add">
           <DiskID>0</DiskID>
           <WillWipeDisk>true</WillWipeDisk>
@@ -473,6 +477,7 @@ func renderLegacy(cfg Config) string {
             </ModifyPartition>
           </ModifyPartitions>
         </Disk>
+        <WillShowUI>OnError</WillShowUI>
       </DiskConfiguration>
       <ImageInstall>
         <OSImage>%s
@@ -504,6 +509,15 @@ func renderLegacy(cfg Config) string {
       <UserLocale>%s</UserLocale>
     </component>
     <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="amd64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <AutoLogon>
+        <Password>
+          <Value>%s</Value>
+          <PlainText>true</PlainText>
+        </Password>
+        <Enabled>true</Enabled>
+        <LogonCount>1</LogonCount>
+        <Username>%s</Username>
+      </AutoLogon>
       <OOBE>
         <HideEULAPage>true</HideEULAPage>
         <ProtectYourPC>3</ProtectYourPC>
@@ -528,6 +542,7 @@ func renderLegacy(cfg Config) string {
 		installFromXML(cfg), user, productKeyXML(cfg),
 		computer,
 		locale, locale, locale, locale,
+		password, user,
 		password, user, user,
 		firstLogonCommandsXML())
 }

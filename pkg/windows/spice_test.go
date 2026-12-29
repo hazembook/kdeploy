@@ -54,16 +54,20 @@ func TestEnsureSpiceGuestToolsDownloadsWhenMissing(t *testing.T) {
 	}
 }
 
-func TestSpiceInstallScriptHasWingetAndFallback(t *testing.T) {
+func TestSpiceInstallScriptHasWingetAndMSIFallback(t *testing.T) {
 	for _, want := range []string{
 		"Spice.VDAgent",
 		"Spice.SpiceWebDAVd",
-		"spice-guest-tools-latest.exe",
-		"Start-Service -Name vdagent",
+		SpiceVDAgentMSIName,
+		SpiceWebDAVdMSIName,
+		"Start-Service -Name spice-agent,vdagent",
 	} {
 		if !strings.Contains(SpiceInstallScript, want) {
 			t.Errorf("SPICE install script missing %q", want)
 		}
+	}
+	if strings.Contains(SpiceInstallScript, "spice-guest-tools-latest.exe") {
+		t.Error("SPICE install script still uses prompt-prone NSIS fallback")
 	}
 }
 

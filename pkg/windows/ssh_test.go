@@ -13,6 +13,8 @@ func TestRenderSSHInstallScript(t *testing.T) {
 	}
 	for _, want := range []string{
 		key,
+		OpenSSHMSIName,
+		"ADDLOCAL=Server",
 		"OpenSSH.Server~~~~0.0.1.0",
 		"administrators_authorized_keys",
 		"/inheritance:r",

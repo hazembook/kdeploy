@@ -1,9 +1,19 @@
 package hypervisor
 
 import (
+	"os"
 	"os/exec"
 	"strings"
 )
+
+// PrivBin returns the privilege escalation command configured via
+// KDEPLOY_PRIV (e.g. "doas"), defaulting to "sudo".
+func PrivBin() string {
+	if bin := strings.TrimSpace(os.Getenv("KDEPLOY_PRIV")); bin != "" {
+		return bin
+	}
+	return "sudo"
+}
 
 // NeedsSudo returns true when the user is NOT in the libvirt group,
 // meaning virsh/virt-install need sudo/doas.
