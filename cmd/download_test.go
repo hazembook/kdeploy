@@ -195,3 +195,32 @@ func TestResolveRedirectURL(t *testing.T) {
 		t.Errorf("final URL = %q", final)
 	}
 }
+
+func TestDownloadFileWithOptionsAria2c(t *testing.T) {
+	if !commandExists("aria2c") {
+		t.Skip("aria2c not installed")
+	}
+	t.Setenv("http_proxy", "")
+	t.Setenv("HTTP_PROXY", "")
+	t.Setenv("https_proxy", "")
+	t.Setenv("HTTPS_PROXY", "")
+	t.Setenv("no_proxy", "127.0.0.1,localhost")
+	t.Setenv("NO_PROXY", "127.0.0.1,localhost")
+	payload := "test-image-content"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte(payload))
+	}))
+	defer srv.Close()
+
+	dir := t.TempDir()
+	if err := downloadFileWithOptions(srv.URL+"/sample.iso", dir, false); err != nil {
+		t.Fatalf("downloadFileWithOptions: %v", err)
+	}
+	got, err := os.ReadFile(filepath.Join(dir, "sample.iso"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(got) != payload {
+		t.Fatalf("downloaded %q, want %q", got, payload)
+	}
+}

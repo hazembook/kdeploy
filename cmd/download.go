@@ -377,7 +377,7 @@ func downloadFileWithOptions(rawURL, destDir string, useSudo bool) error {
 		// Parallel connections + resume; fall back to wget/curl elsewhere.
 		args := []string{
 			"aria2c", "-x", "8", "-s", "8", "-k", "1M", "-c",
-			"--min-download-limit-rate=10K",
+			"--lowest-speed-limit=10K",
 			"--max-tries=5", "--retry-wait=3",
 			"--file-allocation=none",
 			"--console-log-level=warn", "--summary-interval=10",
